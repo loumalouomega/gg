@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#define GG_PROJ_MAX_FALL 2.40f
+
 void gg_world_init(struct gg_world *w, enum gg_class_id cls, uint64_t seed)
 {
 	memset(w, 0, sizeof(*w));
@@ -36,15 +38,19 @@ void gg_world_spawn_projectile(struct gg_world *w, enum gg_proj_owner owner,
 	for (i = 0; i < GG_MAX_PROJECTILES; i++) {
 		struct gg_projectile *pr = &w->projectiles[i];
 		if (!pr->active) {
+			memset(pr, 0, sizeof(*pr));
 			pr->active = 1;
 			pr->owner = owner;
 			pr->x = x;
 			pr->y = y;
 			pr->vx = vx;
 			pr->vy = vy;
+			pr->gravity = 0.0f;
+			pr->drag = ground_hug ? 0.008f : 0.0f;
 			pr->w = width;
 			pr->h = height;
 			pr->damage = damage;
+			pr->poise_damage = 18;
 			pr->ttl = ttl;
 			pr->glyph = glyph;
 			pr->color = color;
@@ -54,9 +60,46 @@ void gg_world_spawn_projectile(struct gg_world *w, enum gg_proj_owner owner,
 	}
 }
 
-void gg_world_spawn_hazard(struct gg_world *w, float x, float y, float width,
-			   float height, int damage, int ttl, char glyph,
-			   enum gg_color color)
+void gg_world_spawn_ballistic(struct gg_world *w, enum gg_proj_owner owner,
+			      float x, float y, float vx, float vy,
+			      float gravity, float drag, float width,
+			      float height, int damage, int poise_damage,
+			      int ttl, char glyph, enum gg_color color,
+			      int splash_on_ground, int directional_glyph)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_PROJECTILES; i++) {
+		struct gg_projectile *pr = &w->projectiles[i];
+		if (!pr->active) {
+			memset(pr, 0, sizeof(*pr));
+			pr->active = 1;
+			pr->owner = owner;
+			pr->x = x;
+			pr->y = y;
+			pr->vx = vx;
+			pr->vy = vy;
+			pr->gravity = gravity;
+			pr->drag = drag;
+			pr->w = width;
+			pr->h = height;
+			pr->damage = damage;
+			pr->poise_damage = poise_damage;
+			pr->ttl = ttl;
+			pr->glyph = glyph;
+			pr->color = color;
+			pr->ground_hug = 0;
+			pr->splash_on_ground = splash_on_ground;
+			pr->directional_glyph = directional_glyph;
+			return;
+		}
+	}
+}
+
+static void spawn_hazard_internal(struct gg_world *w, enum gg_proj_owner owner,
+				  float x, float y, float width, float height,
+				  int damage, int poise_damage, int ttl,
+				  char glyph, enum gg_color color)
 {
 	int i;
 
@@ -64,17 +107,37 @@ void gg_world_spawn_hazard(struct gg_world *w, float x, float y, float width,
 		struct gg_hazard *hz = &w->hazards[i];
 		if (!hz->active) {
 			hz->active = 1;
+			hz->owner = owner;
 			hz->x = x;
 			hz->y = y;
 			hz->w = width;
 			hz->h = height;
 			hz->damage = damage;
+			hz->poise_damage = poise_damage;
+			hz->hit_applied = 0;
 			hz->ttl = ttl;
 			hz->glyph = glyph;
 			hz->color = color;
 			return;
 		}
 	}
+}
+
+void gg_world_spawn_hazard(struct gg_world *w, float x, float y, float width,
+			   float height, int damage, int ttl, char glyph,
+			   enum gg_color color)
+{
+	spawn_hazard_internal(w, GG_PROJ_BOSS, x, y, width, height, damage, 0,
+			      ttl, glyph, color);
+}
+
+void gg_world_spawn_player_hazard(struct gg_world *w, float x, float y,
+				  float width, float height, int damage,
+				  int poise_damage, int ttl, char glyph,
+				  enum gg_color color)
+{
+	spawn_hazard_internal(w, GG_PROJ_PLAYER, x, y, width, height, damage,
+			      poise_damage, ttl, glyph, color);
 }
 
 void gg_world_spawn_particles(struct gg_world *w, float x, float y, int count,
@@ -215,15 +278,64 @@ static void update_projectiles(struct gg_world *w)
 		if (!pr->active)
 			continue;
 
+		/* Kinematic ballistic integration */
 		pr->x += pr->vx;
-		pr->y += pr->vy;
-		if (pr->ground_hug)
+		if (pr->drag > 0.0f)
+			pr->vx *= (1.0f - pr->drag);
+
+		if (pr->ground_hug) {
 			pr->y = GG_GROUND_Y;
+			pr->vy = 0.0f;
+		} else {
+			pr->y += pr->vy + 0.5f * pr->gravity;
+			pr->vy += pr->gravity;
+			if (pr->vy > GG_PROJ_MAX_FALL)
+				pr->vy = GG_PROJ_MAX_FALL;
+		}
 		pr->ttl--;
 
 		if (pr->ttl <= 0 || pr->x < 1.0f ||
-		    pr->x > (float)(GG_WORLD_WIDTH - 2) ||
-		    pr->y > GG_GROUND_Y + 2.0f) {
+		    pr->x > (float)(GG_WORLD_WIDTH - 2)) {
+			pr->active = 0;
+			continue;
+		}
+
+		/* Ground impact for airborne ballistic projectiles */
+		if (!pr->ground_hug && pr->y >= GG_GROUND_Y) {
+			pr->y = GG_GROUND_Y;
+			if (pr->splash_on_ground) {
+				struct gg_aabb splash;
+				splash.x = pr->x - 2.5f;
+				splash.y = GG_GROUND_Y - 3.0f;
+				splash.w = pr->w + 5.0f;
+				splash.h = 3.0f;
+				gg_world_spawn_particles(w, pr->x, GG_GROUND_Y,
+							 8, '*', pr->color);
+				gg_world_shake(w, 3, 1);
+				if (pr->owner == GG_PROJ_PLAYER &&
+				    w->boss.hp > 0 &&
+				    gg_aabb_overlap(&splash, &b_box)) {
+					int dir = (pr->vx >= 0.0f) ? 1 : -1;
+					int dealt = gg_boss_take_damage(
+						&w->boss,
+						(pr->damage * 75) / 100,
+						pr->poise_damage / 2, dir, w);
+					if (dealt > 0)
+						w->player.damage_dealt += dealt;
+				} else if (pr->owner == GG_PROJ_BOSS &&
+					   w->player.hp > 0 &&
+					   gg_aabb_overlap(&splash, &p_box)) {
+					int dir = (w->player.x >= pr->x) ?
+						  1 : -1;
+					gg_player_take_damage(
+						&w->player,
+						(pr->damage * 70) / 100,
+						dir, w);
+				}
+			} else {
+				gg_world_spawn_particles(w, pr->x, GG_GROUND_Y,
+							 3, '.', GG_COL_GRAY);
+			}
 			pr->active = 0;
 			continue;
 		}
@@ -237,9 +349,15 @@ static void update_projectiles(struct gg_world *w)
 			if (w->boss.hp > 0 && gg_aabb_overlap(&box, &b_box)) {
 				int dir = (pr->vx >= 0.0f) ? 1 : -1;
 				int dealt = gg_boss_take_damage(
-					&w->boss, pr->damage, 22, dir, w);
+					&w->boss, pr->damage, pr->poise_damage,
+					dir, w);
 				if (dealt > 0)
 					w->player.damage_dealt += dealt;
+				if (pr->splash_on_ground) {
+					gg_world_spawn_particles(
+						w, pr->x, pr->y, 7, '*',
+						pr->color);
+				}
 				pr->active = 0;
 			}
 		} else {
@@ -251,9 +369,9 @@ static void update_projectiles(struct gg_world *w)
 					gg_player_take_damage(&w->player,
 							      pr->damage, dir,
 							      w);
-					/* Deflect projectile back at boss */
 					pr->owner = GG_PROJ_PLAYER;
 					pr->vx = -pr->vx * 1.35f;
+					pr->vy = -0.25f;
 					pr->ttl = 50;
 					pr->color = GG_COL_BRIGHT_YELLOW;
 				} else if (gg_player_take_damage(&w->player,
@@ -269,6 +387,7 @@ static void update_projectiles(struct gg_world *w)
 static void update_hazards(struct gg_world *w)
 {
 	struct gg_aabb p_box = gg_player_hurtbox(&w->player);
+	struct gg_aabb b_box = gg_boss_hurtbox(&w->boss);
 	int i;
 
 	for (i = 0; i < GG_MAX_HAZARDS; i++) {
@@ -289,10 +408,24 @@ static void update_hazards(struct gg_world *w)
 		box.w = hz->w;
 		box.h = hz->h;
 
-		if (w->player.hp > 0 && gg_aabb_overlap(&box, &p_box)) {
-			int dir = (w->player.x >= hz->x + hz->w * 0.5f) ?
-				  1 : -1;
-			gg_player_take_damage(&w->player, hz->damage, dir, w);
+		if (hz->owner == GG_PROJ_PLAYER) {
+			if (!hz->hit_applied && w->boss.hp > 0 &&
+			    gg_aabb_overlap(&box, &b_box)) {
+				int dir = (w->boss.x >= hz->x) ? 1 : -1;
+				int dealt = gg_boss_take_damage(
+					&w->boss, hz->damage, hz->poise_damage,
+					dir, w);
+				if (dealt > 0)
+					w->player.damage_dealt += dealt;
+				hz->hit_applied = 1;
+			}
+		} else {
+			if (w->player.hp > 0 && gg_aabb_overlap(&box, &p_box)) {
+				int dir = (w->player.x >= hz->x + hz->w * 0.5f) ?
+					  1 : -1;
+				gg_player_take_damage(&w->player, hz->damage,
+						      dir, w);
+			}
 		}
 	}
 }
@@ -306,7 +439,7 @@ static void update_particles(struct gg_world *w)
 		if (!pt->active)
 			continue;
 		pt->x += pt->vx;
-		pt->y += pt->vy;
+		pt->y += pt->vy + 0.03f;
 		pt->vy += 0.06f;
 		if (pt->y > GG_GROUND_Y) {
 			pt->y = GG_GROUND_Y;
@@ -383,7 +516,6 @@ static void resolve_melee_combat(struct gg_world *w)
 			if (was_parry) {
 				gg_player_take_damage(&w->player, dmg, dir, w);
 				w->boss.atk_hit_applied = 1;
-				/* Successful melee parry shatters boss poise */
 				gg_boss_take_damage(&w->boss, 10, 48, -dir, w);
 			} else if (gg_player_take_damage(&w->player, dmg,
 							 dir, w)) {
@@ -434,8 +566,8 @@ static void update_camera(struct gg_world *w, int view_cols)
 	if (view_cols < 20)
 		view_cols = 20;
 
-	/* Bias camera slightly toward boss when both are close */
-	focus_x = w->player.x * 0.72f + (w->boss.x + w->boss.width * 0.5f) * 0.28f;
+	focus_x = w->player.x * 0.72f +
+		  (w->boss.x + w->boss.width * 0.5f) * 0.28f;
 	if (fabsf(w->boss.x - w->player.x) > (float)view_cols * 0.58f)
 		focus_x = w->player.x;
 

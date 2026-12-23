@@ -164,15 +164,16 @@ static void trigger_move_effects(struct gg_boss *b, struct gg_world *world)
 	case GG_BMOVE_LEAP_SLAM: {
 		float target_cx = b->danger_x + b->danger_w * 0.5f;
 		float boss_cx = b->x + b->width * 0.5f;
-		float flight_ticks = 16.0f;
+		float flight_ticks = 18.0f;
 		float vx = (target_cx - boss_cx) / flight_ticks;
 
-		if (vx > 2.4f)
-			vx = 2.4f;
-		if (vx < -2.4f)
-			vx = -2.4f;
+		if (vx > 2.5f)
+			vx = 2.5f;
+		if (vx < -2.5f)
+			vx = -2.5f;
 		b->vx = vx;
-		b->vy = -1.55f;
+		/* Exact vertical launch velocity for T=18 under gravity */
+		b->vy = -0.5f * GG_BOSS_GRAVITY * flight_ticks;
 		b->on_ground = 0;
 		if (world) {
 			gg_world_shake(world, 4, 2);
@@ -205,25 +206,31 @@ static void trigger_move_effects(struct gg_boss *b, struct gg_world *world)
 	case GG_BMOVE_EMBER_VOLLEY:
 		if (world) {
 			float speed = m->speed;
-			gg_world_spawn_projectile(
+			/* High mortar lob */
+			gg_world_spawn_ballistic(
 				world, GG_PROJ_BOSS,
-				origin_x, b->y - 2.2f,
-				(float)b->facing * speed, 0.0f,
-				2.0f, 1.6f, dmg, 72,
-				'o', m->telegraph_color, 0);
-			gg_world_spawn_projectile(
+				origin_x, b->y - 4.5f,
+				(float)b->facing * speed * 0.85f, -0.72f,
+				0.055f, 0.004f,
+				2.0f, 1.8f, dmg, 0, 80,
+				'o', m->telegraph_color, 1, 0);
+			/* Mid parabolic arc */
+			gg_world_spawn_ballistic(
 				world, GG_PROJ_BOSS,
-				origin_x, b->y - 4.4f,
-				(float)b->facing * speed * 0.92f, 0.04f,
-				2.0f, 1.6f, dmg, 72,
-				'o', GG_COL_BRIGHT_RED, 0);
+				origin_x, b->y - 3.0f,
+				(float)b->facing * speed * 1.02f, -0.34f,
+				0.042f, 0.004f,
+				2.0f, 1.6f, dmg, 0, 75,
+				'o', GG_COL_BRIGHT_RED, 1, 0);
 			if (b->phase >= 2) {
-				gg_world_spawn_projectile(
+				/* Phase II fast low dart */
+				gg_world_spawn_ballistic(
 					world, GG_PROJ_BOSS,
-					origin_x, b->y - 1.2f,
-					(float)b->facing * speed * 1.08f,
-					-0.02f, 2.0f, 1.6f, dmg, 72,
-					'*', GG_COL_BRIGHT_YELLOW, 0);
+					origin_x, b->y - 1.6f,
+					(float)b->facing * speed * 1.18f,
+					-0.12f, 0.025f, 0.003f,
+					2.0f, 1.6f, dmg, 0, 72,
+					'*', GG_COL_BRIGHT_YELLOW, 0, 1);
 			}
 			gg_world_shake(world, 3, 1);
 		}
@@ -558,11 +565,13 @@ void gg_boss_update(struct gg_boss *b, struct gg_player *player,
 		break;
 	}
 
-	/* Boss physics */
+	/* Boss kinematic physics */
 	b->x += b->vx;
-	b->y += b->vy;
 	if (!b->on_ground || b->y < GG_GROUND_Y) {
+		b->y += b->vy + 0.5f * GG_BOSS_GRAVITY;
 		b->vy += GG_BOSS_GRAVITY;
+		if (b->vy > 2.65f)
+			b->vy = 2.65f;
 		if (b->y >= GG_GROUND_Y) {
 			b->y = GG_GROUND_Y;
 			b->vy = 0.0f;

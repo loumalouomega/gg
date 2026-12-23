@@ -29,8 +29,9 @@
 - **Portable ISO C99, Zero Dependencies** — Compiles cleanly with `-std=c99 -Wall -Wextra -Wpedantic -Werror` using only standard C99 and POSIX `termios` + ANSI escape codes (no `ncurses` or third-party libraries).
 - **Flicker-Free 2D Side-Scrolling Engine** — Double-buffered cell renderer flushed in a single write per frame across a 160-column arena with parallax ruins, sanctum pillars, flickering braziers, fog gates, and dynamic camera tracking.
 - **Towering Bosses & Battle Taunts** — 7–8 row intimidating boss silhouettes loom nearly 3× taller than the player and deliver randomized battle-start & Phase II taunts (*"Your end is here."*, *"Kneel before the ash."*).
-- **10 Attack Types with Color-Coded Telegraphs** — Every boss synthesizes 7 moves across melee crushes, sweeps, lunges, ranged volleys, radial novas, **Skyfall meteor pillars**, **screen-spanning beams**, and **Earthshatter shockwaves**, each announced by distinct colored asterisk telegraphs (`*`) so skilled players can jump, roll, dash, or find safe pockets.
-- **Tactile Souls-Like Combat** — Manage HP and regenerating stamina, **dash** on the ground or mid-air (`F` or double-tap `A`/`D`), **parry/deflect** (`P`/`V`) to shatter boss poise, trigger **Perfect Dodge** stamina refills & empowered counter-strikes, and feel every clash with **hit-stop**, 2D screen rumble, and floating combat popups (`-34`, `DODGE!`, `PARRY!`, `COUNTER!`, `STAGGER!`).
+- **10 Boss Attack Types with Color-Coded Telegraphs** — Every boss synthesizes 7 moves across melee crushes, sweeps, lunges, ballistic volleys, radial novas, **Skyfall meteor pillars**, **screen-spanning beams**, and **Earthshatter shockwaves**, each announced by distinct colored asterisk telegraphs (`*`).
+- **Kinematic Physics & Aerial Mobility** — Accelerating gravity with terminal velocity, ground acceleration & friction, preserved airborne momentum, **Double Jump** (`W` ×2), **Air-Dash** (`F` or airborne `Space`), and **ballistic projectile arcs** with velocity-aligned ASCII glyphs (`/`, `-`, `\`).
+- **5-Attack Player Arsenal & Tactile Combat** — Chain **3-hit Fast combos** (`J`), break poise with **Strong Attacks** (`K`) or **Aerial Plunge Slams** (airborne `K`), throw **Long-Range ballistic projectiles** (`U`), unleash **Class Power Arts** (`I`), **parry/deflect** (`P`/`V`), and trigger **Perfect Dodge** counter-empowers with hit-stop and 2D screen rumble.
 
 ---
 
@@ -58,11 +59,11 @@ make test
 
 ## Playable Classes
 
-| Class | HP | Stamina | Light / Heavy DMG | Class Skill (`K` / `X`) | Playstyle |
-| --- | :---: | :---: | :---: | --- | --- |
-| **Knight** | `130` | `100` | `18 / 34` | *Guarded Cleave* | High survivability; blocks 75% incoming damage during heavy windup |
-| **Rogue** | `95` | `120` | `14 / 28` | *Shadow Lunge* | Fast footsteps, swift shadow dash, extended roll i-frames, lunging strike |
-| **Pyromancer** | `100` | `110` | `12 / 26` | *Great Fireball* | Ranged fireball projectiles for spacing and punishing boss recovery windows |
+| Class | HP | Stamina | Strong (`K`) | Long-Range (`U`) | Power Art (`I`) |
+| --- | :---: | :---: | --- | --- | --- |
+| **Knight** | `130` | `100` | *Guarded Cleave* (blocks 75% in windup) | *Iron Javelin* (lofted spear arc) | *Shockwave Crescent* (ground wave) |
+| **Rogue** | `95` | `120` | *Shadow Lunge* (lunging thrust) | *Twin Daggers* (2 ballistic knives) | *Phantom Flurry* (rapid dash-slash) |
+| **Pyromancer** | `100` | `110` | *Blazing Slam* (fiery staff smash) | *Great Fireball* (explosive lob arc) | *Cinder Pillar* (erupting flame column) |
 
 ---
 
@@ -78,11 +79,11 @@ Each run uses a deterministic `xorshift64*` PRNG (`--seed <num>`) to synthesize 
 | **Gargoyle** | Winged Colossus (`12×8`) | Belfry Dive, Iron Tail Sweep, Quake Stomp, Shard Volley, Spire Skyfall |
 
 **Color-Coded Asterisk Telegraphs**:
-- **Red `*`** — Heavy crush / overhead leap slam (roll or dash clear)
+- **Red `*`** — Heavy crush / ballistic leap slam (roll or dash clear)
 - **Yellow `*`** — Wide horizontal sweep or radial nova (dash out or roll through)
 - **Cyan `*`** — High-speed lunge or **screen-spanning beam** (jump over low beam, roll under high beam)
-- **Orange `*`** — Low flame wave or **Earthshatter shockwave** (jump cleanly over the wave)
-- **Magenta `*`** — Ranged ember volley or **Skyfall meteor rain** (step into the safe gaps between columns)
+- **Orange `*`** — Low flame wave or **Earthshatter shockwave** (jump or double-jump cleanly over the wave)
+- **Magenta `*`** — Ballistic ember volley or **Skyfall meteor rain** (step into the safe gaps between columns)
 
 ---
 
@@ -104,13 +105,16 @@ Usage: ./gg [options]
 
 | Key | Action |
 | --- | --- |
-| `A` / `D` or `Left` / `Right` | Move left / right |
-| `W` or `Up` | Jump (clear ground waves & low beams) |
+| `A` / `D` or `Left` / `Right` | Move left / right (kinematic acceleration & friction) |
+| `W` or `Up` | Jump / **Double Jump** in mid-air |
+| `S` or `Down` | **Crouch / bend down** (duck under high beams & projectiles; fast-fall in air) |
 | `F`, `;` or double-tap `A` / `D` | Dash burst (ground or mid-air) |
-| `Space` or `L` | Dodge roll (i-frames; Perfect Dodge refills stamina & empowers counter) |
+| `Space` or `L` | Dodge roll (ground, Perfect Dodge Counter) / **Air-Dash** (mid-air) |
 | `P` or `V` | Timed parry / deflect (negates hit, shatters boss poise, reflects projectiles) |
-| `J` or `Z` | Light attack |
-| `K` or `X` | Heavy attack / Class skill |
+| `J` or `Z` | **Fast Attack** (3-hit combo chain with finisher bonus) |
+| `K` or `X` | **Strong Attack** (ground) / **Aerial Plunge Slam** (mid-air) |
+| `U` or `C` | **Long-Range Attack** (ballistic Javelin / Twin Daggers / Great Fireball) |
+| `I` or `B` | **Class Power Art** (Shockwave Crescent / Phantom Flurry / Cinder Pillar) |
 | `E` or `H` | Drink healing flask (`3` charges) |
 | `R` / `N` | Retry / next procedural boss (on outcome screen) |
 | `C` | Return to class selection (on outcome screen) |

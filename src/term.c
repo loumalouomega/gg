@@ -132,6 +132,9 @@ int gg_term_poll_input(struct gg_input_state *in)
 				case 'A':
 					in->jump = 1;
 					break;
+				case 'B':
+					in->crouch = 1;
+					break;
 				case 'C':
 					in->move_right = 1;
 					break;
@@ -160,6 +163,10 @@ int gg_term_poll_input(struct gg_input_state *in)
 		case 'W':
 			in->jump = 1;
 			break;
+		case 's':
+		case 'S':
+			in->crouch = 1;
+			break;
 		case 'j':
 		case 'J':
 		case 'z':
@@ -171,6 +178,16 @@ int gg_term_poll_input(struct gg_input_state *in)
 		case 'x':
 		case 'X':
 			in->heavy_atk = 1;
+			break;
+		case 'u':
+		case 'U':
+			in->ranged_atk = 1;
+			break;
+		case 'i':
+		case 'I':
+		case 'b':
+		case 'B':
+			in->power_atk = 1;
 			break;
 		case ' ':
 		case 'l':
@@ -207,6 +224,7 @@ int gg_term_poll_input(struct gg_input_state *in)
 		case 'c':
 		case 'C':
 			in->class_menu = 1;
+			in->ranged_atk = 1;
 			break;
 		case 'q':
 		case 'Q':

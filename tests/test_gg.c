@@ -43,13 +43,27 @@ static int has_afterimage(const struct gg_world *w)
 	return 0;
 }
 
-static int count_active_hazards(const struct gg_world *w)
+static int count_active_hazards(const struct gg_world *w,
+				enum gg_proj_owner owner)
 {
 	int i;
 	int c = 0;
 
 	for (i = 0; i < GG_MAX_HAZARDS; i++) {
-		if (w->hazards[i].active)
+		if (w->hazards[i].active && w->hazards[i].owner == owner)
+			c++;
+	}
+	return c;
+}
+
+static int count_player_projectiles(const struct gg_world *w)
+{
+	int i;
+	int c = 0;
+
+	for (i = 0; i < GG_MAX_PROJECTILES; i++) {
+		if (w->projectiles[i].active &&
+		    w->projectiles[i].owner == GG_PROJ_PLAYER)
 			c++;
 	}
 	return c;
@@ -166,6 +180,230 @@ static void test_procedural_boss_generation(void)
 		       "All 10 attack types should be reachable");
 }
 
+static void test_kinematics_double_jump_and_air_dash(void)
+{
+	struct gg_world w;
+	struct gg_input_state in;
+	float vy1;
+	float vy2;
+	float vx1;
+	int i;
+
+	gg_world_init(&w, GG_CLASS_KNIGHT, 333ULL);
+	memset(&in, 0, sizeof(in));
+
+	/* Ground acceleration (smooth buildup, not instant snap) */
+	in.move_right = 1;
+	gg_player_update(&w.player, &in, &w);
+	vx1 = w.player.vx;
+	EXPECT(vx1 > 0.0f && vx1 < w.player.spec->move_speed,
+	       "Ground movement accelerates smoothly from rest");
+	for (i = 0; i < 5; i++)
+		gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.vx > vx1, "Velocity builds up toward max run speed");
+
+	/* First jump & accelerating gravity */
+	memset(&in, 0, sizeof(in));
+	in.jump = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(!w.player.on_ground && w.player.jumps_used == 1,
+	       "First jump launches airborne with jumps_used == 1");
+
+	/* Release jump key and observe gravitational acceleration */
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 6; i++)
+		gg_player_update(&w.player, &in, &w);
+	vy1 = w.player.vy;
+	gg_player_update(&w.player, &in, &w);
+	vy2 = w.player.vy;
+	EXPECT(vy2 > vy1, "Gravity strictly accelerates vertical velocity");
+
+	/* Double jump mid-air */
+	in.jump = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.jumps_used == 2 && w.player.vy < 0.0f,
+	       "Double jump works in mid-air and restores upward velocity");
+
+	/* Release and try triple jump -> must be blocked */
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 5; i++)
+		gg_player_update(&w.player, &in, &w);
+	in.jump = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.jumps_used == 2, "Triple jump is blocked until landing");
+
+	/* Airborne Space triggers Air-Dash with zero gravity & cap 1 per arc */
+	memset(&in, 0, sizeof(in));
+	in.roll = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.state == GG_PSTATE_DASH && w.player.air_dash_used == 1,
+	       "Airborne Space triggers Air-Dash");
+	EXPECT(w.player.vy == 0.0f, "Air-Dash holds level altitude");
+	EXPECT(has_afterimage(&w), "Air-Dash spawns afterimages");
+
+	/* Let player fall back to ground and verify resets */
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 45; i++)
+		gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.on_ground == 1 && w.player.jumps_used == 0 &&
+		       w.player.air_dash_used == 0,
+	       "Landing resets double-jump and air-dash charges");
+
+	/* Crouch / bend down shrinks hurtbox and ducks cleanly under High Beam */
+	{
+		struct gg_aabb stand_box = gg_player_hurtbox(&w.player);
+		struct gg_aabb crouch_box;
+		struct gg_aabb high_beam;
+		int hp_before = w.player.hp;
+
+		high_beam.x = w.player.x - 5.0f;
+		high_beam.y = (GG_GROUND_Y - 1.9f) - 2.0f;
+		high_beam.w = 20.0f;
+		high_beam.h = 2.0f;
+		EXPECT(gg_aabb_overlap(&stand_box, &high_beam),
+		       "Standing player gets hit by High Screen Beam");
+
+		in.crouch = 1;
+		gg_player_update(&w.player, &in, &w);
+		crouch_box = gg_player_hurtbox(&w.player);
+		EXPECT(w.player.state == GG_PSTATE_CROUCH,
+		       "Crouch input enters GG_PSTATE_CROUCH");
+		EXPECT(crouch_box.h < stand_box.h,
+		       "Crouching shrinks player hurtbox height");
+		EXPECT(!gg_aabb_overlap(&crouch_box, &high_beam),
+		       "Crouching cleanly ducks under High Screen Beam");
+
+		/* Live high beam hazard deals 0 damage while crouching */
+		gg_world_spawn_hazard(&w, w.player.x - 5.0f,
+				      GG_GROUND_Y - 1.9f, 20.0f, 2.0f, 28, 5,
+				      '=', GG_COL_CYAN);
+		gg_world_step(&w, &in, 80);
+		EXPECT(w.player.hp == hp_before,
+		       "Crouching takes zero damage from High Screen Beam");
+	}
+}
+
+static void test_expanded_player_attacks_and_ballistics(void)
+{
+	struct gg_world w;
+	struct gg_input_state in;
+	struct gg_aabb hbox;
+	int dmg1 = 0;
+	int dmg3 = 0;
+	int poise = 0;
+	int i;
+
+	/* 1. Fast 3-hit combo progression (Rogue) */
+	gg_world_init(&w, GG_CLASS_ROGUE, 444ULL);
+	memset(&in, 0, sizeof(in));
+	in.light_atk = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.combo_step == 0, "First light hit starts at combo 0");
+	memset(&in, 0, sizeof(in));
+	gg_player_update(&w.player, &in, &w);
+	gg_player_attack_hitbox(&w.player, &hbox, &dmg1, &poise);
+	for (i = 0; i < 7; i++)
+		gg_player_update(&w.player, &in, &w);
+
+	in.light_atk = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.combo_step == 1, "Second light hit advances to combo 1");
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 8; i++)
+		gg_player_update(&w.player, &in, &w);
+
+	in.light_atk = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.combo_step == 2, "Third light hit advances to finisher");
+	memset(&in, 0, sizeof(in));
+	gg_player_update(&w.player, &in, &w);
+	gg_player_attack_hitbox(&w.player, &hbox, &dmg3, &poise);
+	EXPECT(dmg3 > dmg1, "Combo finisher deals bonus damage");
+
+	/* 2. Rogue Twin Shadow Daggers (2 ballistic projectiles) */
+	for (i = 0; i < 15; i++)
+		gg_player_update(&w.player, &in, &w);
+	in.ranged_atk = 1;
+	gg_player_update(&w.player, &in, &w);
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 8; i++)
+		gg_world_step(&w, &in, 80);
+	EXPECT(count_player_projectiles(&w) >= 2,
+	       "Rogue ranged attack spawns Twin Shadow Daggers");
+
+	/* 3. Pyromancer ballistic Great Fireball parabolic arc & Cinder Pillar */
+	gg_world_init(&w, GG_CLASS_PYROMANCER, 777ULL);
+	memset(&in, 0, sizeof(in));
+	in.ranged_atk = 1;
+	gg_world_step(&w, &in, 80);
+	memset(&in, 0, sizeof(in));
+	{
+		float init_vy = 0.0f;
+		float later_vy = 0.0f;
+		int found = 0;
+		for (i = 0; i < 12; i++) {
+			int p;
+			gg_world_step(&w, &in, 80);
+			for (p = 0; p < GG_MAX_PROJECTILES; p++) {
+				if (w.projectiles[p].active &&
+				    w.projectiles[p].owner == GG_PROJ_PLAYER) {
+					if (!found) {
+						init_vy = w.projectiles[p].vy;
+						found = 1;
+					}
+					later_vy = w.projectiles[p].vy;
+				}
+			}
+		}
+		EXPECT(found == 1 && init_vy < 0.0f && later_vy > init_vy,
+		       "Great Fireball follows upward-then-downward ballistic arc");
+	}
+
+	/* Wait & fire Pyromancer Class Power Art (Cinder Pillar hazard) */
+	for (i = 0; i < 15; i++)
+		gg_world_step(&w, &in, 80);
+	in.power_atk = 1;
+	gg_world_step(&w, &in, 80);
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 6; i++)
+		gg_world_step(&w, &in, 80);
+	EXPECT(count_active_hazards(&w, GG_PROJ_PLAYER) >= 1,
+	       "Pyromancer Power Art erupts a Cinder Pillar hazard");
+	EXPECT(w.player.power_cooldown > 0,
+	       "Power Art enforces cooldown after use");
+
+	/* 4. Knight Iron Javelin + Mid-Air Plunge Slam */
+	gg_world_init(&w, GG_CLASS_KNIGHT, 888ULL);
+	memset(&in, 0, sizeof(in));
+	in.ranged_atk = 1;
+	gg_world_step(&w, &in, 80);
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 6; i++)
+		gg_world_step(&w, &in, 80);
+	EXPECT(count_player_projectiles(&w) >= 1,
+	       "Knight ranged attack throws ballistic Iron Javelin");
+
+	for (i = 0; i < 12; i++)
+		gg_world_step(&w, &in, 80);
+	in.jump = 1;
+	gg_player_update(&w.player, &in, &w);
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 4; i++)
+		gg_player_update(&w.player, &in, &w);
+	in.heavy_atk = 1;
+	gg_player_update(&w.player, &in, &w);
+	EXPECT(w.player.state == GG_PSTATE_PLUNGE,
+	       "Airborne heavy input enters Aerial Plunge Slam");
+	memset(&in, 0, sizeof(in));
+	for (i = 0; i < 15; i++) {
+		gg_player_update(&w.player, &in, &w);
+		if (w.player.plunge_landed)
+			break;
+	}
+	EXPECT(w.player.plunge_landed == 1 && w.shake_timer > 0,
+	       "Plunge Slam impacts ground with screen shake");
+}
+
 static void test_player_combat_dash_dodge_and_parry(void)
 {
 	struct gg_world w;
@@ -253,7 +491,7 @@ static void test_player_combat_dash_dodge_and_parry(void)
 	       "Taking a hit triggers screen rumble");
 
 	/* Clear hurt state and test healing flask */
-	for (i = 0; i < 15; i++)
+	for (i = 0; i < 25; i++)
 		gg_player_update(&w.player, &in, &w);
 	in.heal = 1;
 	gg_player_update(&w.player, &in, &w);
@@ -266,12 +504,11 @@ static void test_player_combat_dash_dodge_and_parry(void)
 	EXPECT(w.player.hp > hp_before - 30, "Healing restores player HP");
 }
 
-static void test_pyromancer_fireball_and_scrolling(void)
+static void test_scrolling_camera(void)
 {
 	struct gg_world w;
 	struct gg_input_state in;
 	int i;
-	int spawned = 0;
 	float start_x;
 	float start_cam;
 
@@ -279,7 +516,6 @@ static void test_pyromancer_fireball_and_scrolling(void)
 	start_x = w.player.x;
 	start_cam = w.camera_x;
 
-	/* Run right to verify 2D side-scrolling camera */
 	memset(&in, 0, sizeof(in));
 	in.move_right = 1;
 	for (i = 0; i < 50; i++)
@@ -287,23 +523,6 @@ static void test_pyromancer_fireball_and_scrolling(void)
 	EXPECT(w.player.x > start_x + 25.0f, "Player moves across 2D arena");
 	EXPECT(w.camera_x > start_cam + 5.0f,
 	       "Camera scrolls horizontally with player");
-
-	/* Cast Great Fireball */
-	memset(&in, 0, sizeof(in));
-	in.heavy_atk = 1;
-	gg_world_step(&w, &in, 80);
-	memset(&in, 0, sizeof(in));
-	for (i = 0; i < 12; i++) {
-		int p;
-		gg_world_step(&w, &in, 80);
-		for (p = 0; p < GG_MAX_PROJECTILES; p++) {
-			if (w.projectiles[p].active &&
-			    w.projectiles[p].owner == GG_PROJ_PLAYER) {
-				spawned = 1;
-			}
-		}
-	}
-	EXPECT(spawned == 1, "Pyromancer heavy skill spawns fireball projectile");
 }
 
 static void test_boss_ai_screen_attacks_and_phase_two(void)
@@ -349,7 +568,7 @@ static void test_boss_ai_screen_attacks_and_phase_two(void)
 	w.boss.meteor_xs[3] = 56.0f;
 	w.hitstop_timer = 0;
 	gg_world_step(&w, &in, 80);
-	EXPECT(count_active_hazards(&w) >= 4,
+	EXPECT(count_active_hazards(&w, GG_PROJ_BOSS) >= 4,
 	       "Skyfall meteor rain spawns multiple vertical screen hazards");
 
 	/* Poise break staggers boss with popup and heavy screen rumble */
@@ -395,7 +614,10 @@ static void test_renderer_offscreen(void)
 	gg_renderer_resize(&r, 80, 24);
 	gg_world_init(&w, GG_CLASS_KNIGHT, 555ULL);
 	gg_world_spawn_popup(&w, 30.0f, 12.0f, "-34", GG_COL_BRIGHT_YELLOW);
-	gg_world_spawn_afterimage(&w, 25.0f, GG_GROUND_Y, 1, '>', GG_COL_CYAN);
+	gg_world_spawn_afterimage(&w, 25.0f, GG_GROUND_Y, 1, 'v', GG_COL_CYAN);
+	gg_world_spawn_ballistic(&w, GG_PROJ_PLAYER, 24.0f, 12.0f, 2.2f,
+				 -0.3f, 0.045f, 0.004f, 2.0f, 1.5f, 18, 16,
+				 40, '-', GG_COL_CYAN, 0, 1);
 	gg_world_spawn_hazard(&w, 15.0f, GG_GROUND_Y, 50.0f, 2.0f, 25, 8, '=',
 			      GG_COL_CYAN);
 	gg_world_shake(&w, 5, 3);
@@ -404,7 +626,6 @@ static void test_renderer_offscreen(void)
 	gg_render_menu(&r, GG_CLASS_KNIGHT, 555ULL);
 	gg_render_world(&r, &w);
 
-	/* Render all 10 telegraph visual variants cleanly */
 	w.boss.state = GG_BSTATE_TELEGRAPH;
 	w.boss.meteor_count = 4;
 	w.boss.meteor_xs[0] = 16.0f;
@@ -427,8 +648,10 @@ int main(void)
 {
 	test_rng_determinism();
 	test_procedural_boss_generation();
+	test_kinematics_double_jump_and_air_dash();
+	test_expanded_player_attacks_and_ballistics();
 	test_player_combat_dash_dodge_and_parry();
-	test_pyromancer_fireball_and_scrolling();
+	test_scrolling_camera();
 	test_boss_ai_screen_attacks_and_phase_two();
 	test_renderer_offscreen();
 

@@ -24,7 +24,8 @@ This document tracks the planned evolution of **Good Game (`gg`)**, a 2D side-sc
 
 **Goal**: Deepen mechanical skill expression and make every clash feel weighty in ASCII.
 
-- [x] **Dashing & Air-Dash**: Fast stamina-driven dash burst (`F`/`;` or double-tap `A`/`D`) with ghost afterimages and speed streaks
+- [x] **Kinematic Physics, Double Jump, Crouch & Air-Dash**: Accelerating gravity & terminal velocity, ground acceleration/friction, **Double Jump** (`W` ×2), **Crouch / Bend Down** (`S`/`Down` to duck high beams or fast-fall), **Air-Dash** (`F` or airborne `Space`), and ballistic projectile trajectories with velocity-aligned glyphs
+- [x] **Expanded 5-Attack Player Arsenal**: Fast 3-hit combos (`J`), Strong/Heavy poise breakers (`K`), **Aerial Plunge Slams** (airborne `K`), ballistic **Long-Range Attacks** (`U`), and **Class Power Arts** (`I`)
 - [x] **Enemy Menace & Screen Rumble**: Graduated 2D screen shake, heavy boss footstep tremors, telegraph build-up rumbles, and viewport dread vignettes
 - [x] **Towering Bosses & Battle Taunts**: 7–9 row imposing boss silhouettes that tower over the player and deliver randomized battle-start & Phase II quotes
 - [x] **Color-Coded Telegraphs & Expanded Boss Arsenals**: 10 distinct attack types (melee, ranged volleys, powers, skyfall meteor pillars, screen-spanning beams, seismic shockwaves) with color-coded asterisk telegraphs so players can read and evade each attack

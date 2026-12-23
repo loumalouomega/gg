@@ -368,6 +368,9 @@ static void draw_afterimages(struct gg_renderer *r, const struct gg_world *w,
 
 		if (ai->glyph == 'o') {
 			put_str(r, sx, sy - 1, "(.)", col, 0);
+		} else if (ai->glyph == 'v') {
+			put_str(r, sx, sy - 2, " v ", col, 1);
+			put_str(r, sx, sy - 1, " | ", col, 0);
 		} else if (ai->glyph == '#') {
 			put_str(r, sx, sy - 5, " :###: ", col, 0);
 			put_str(r, sx, sy - 4, " :###: ", col, 0);
@@ -404,6 +407,21 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 		return;
 	}
 
+	/* Low bent-down / crouched stance (ducks under high beams!) */
+	if (p->state == GG_PSTATE_CROUCH) {
+		if (p->spec->id == GG_CLASS_KNIGHT) {
+			put_str(r, sx, sy - 2, "[O]", col, bold);
+			put_str(r, sx, sy - 1, "/#\\", col, bold);
+		} else if (p->spec->id == GG_CLASS_ROGUE) {
+			put_str(r, sx, sy - 2, "<o>", col, bold);
+			put_str(r, sx, sy - 1, "/_\\", col, bold);
+		} else {
+			put_str(r, sx, sy - 2, "/^\\", col, bold);
+			put_str(r, sx, sy - 1, "\\_/", col, bold);
+		}
+		return;
+	}
+
 	/* 3-frame tumble dodge roll */
 	if (p->state == GG_PSTATE_ROLL) {
 		int phase = p->state_timer % 3;
@@ -413,16 +431,32 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 		return;
 	}
 
-	/* Forward-leaning dash burst pose */
+	/* Forward-leaning dash / air-dash burst pose */
 	if (p->state == GG_PSTATE_DASH) {
 		if (p->facing > 0) {
-			put_str(r, sx - 2, sy - 2, "===", GG_COL_WHITE, 1);
+			put_str(r, sx - 2, sy - 2, "===",
+				p->on_ground ? GG_COL_WHITE : GG_COL_CYAN, 1);
 			put_str(r, sx + 1, sy - 3, "[o>", col, 1);
 			put_str(r, sx + 1, sy - 2, "/_>", col, 1);
 		} else {
-			put_str(r, sx + 2, sy - 2, "===", GG_COL_WHITE, 1);
+			put_str(r, sx + 2, sy - 2, "===",
+				p->on_ground ? GG_COL_WHITE : GG_COL_CYAN, 1);
 			put_str(r, sx - 1, sy - 3, "<o]", col, 1);
 			put_str(r, sx - 1, sy - 2, "<_\\", col, 1);
+		}
+		return;
+	}
+
+	/* Aerial Plunge Slam diving pose */
+	if (p->state == GG_PSTATE_PLUNGE) {
+		if (!p->plunge_landed) {
+			put_str(r, sx, sy - 4, " | ", GG_COL_BRIGHT_YELLOW, 1);
+			put_str(r, sx, sy - 3, "\\o/", col, 1);
+			put_str(r, sx, sy - 2, " | ", GG_COL_WHITE, 1);
+			put_str(r, sx, sy - 1, " V ", GG_COL_BRIGHT_YELLOW, 1);
+		} else {
+			put_str(r, sx - 2, sy - 1, "*=\\o/=*",
+				GG_COL_BRIGHT_YELLOW, 1);
 		}
 		return;
 	}
@@ -469,8 +503,18 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 		put_str(r, sx, sy - 3, "/^\\", col, bold);
 
 	/* Torso & weapon pose */
-	if (p->state == GG_PSTATE_LIGHT_ATK ||
-	    p->state == GG_PSTATE_HEAVY_ATK) {
+	if (p->state == GG_PSTATE_RANGED_ATK) {
+		put_str(r, sx, sy - 2, p->facing > 0 ? "/|-" : "-|\\",
+			col, bold);
+		if (!p->projectile_spawned) {
+			put_ch(r, p->facing > 0 ? sx + 3 : sx - 1, sy - 2,
+			       '*', GG_COL_BRIGHT_YELLOW, 1);
+		}
+	} else if (p->state == GG_PSTATE_POWER_ATK) {
+		put_str(r, sx, sy - 2, p->facing > 0 ? "/|*" : "*|\\",
+			GG_COL_BRIGHT_YELLOW, 1);
+	} else if (p->state == GG_PSTATE_LIGHT_ATK ||
+		   p->state == GG_PSTATE_HEAVY_ATK) {
 		int heavy = (p->state == GG_PSTATE_HEAVY_ATK);
 		const struct gg_class_spec *s = p->spec;
 		int total = heavy ? (s->heavy_windup + s->heavy_active +
@@ -485,10 +529,6 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 				put_str(r, sx, sy - 2,
 					p->facing > 0 ? "\\|#" : "#|/",
 					GG_COL_CYAN, 1);
-			} else if (s->is_ranged_heavy && heavy) {
-				put_str(r, sx, sy - 2, "/|\\", col, bold);
-				put_ch(r, p->facing > 0 ? sx + 3 : sx - 1,
-				       sy - 2, '*', GG_COL_BRIGHT_YELLOW, 1);
 			} else {
 				put_str(r, sx, sy - 2,
 					p->facing > 0 ? "\\| " : " |/",
@@ -524,7 +564,7 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 		put_str(r, sx, sy - 1, "/ \\", col, bold);
 	}
 
-	/* Multi-row sweeping melee slash arc */
+	/* Multi-row sweeping melee slash arc (including 3-hit combo finisher) */
 	{
 		struct gg_aabb hbox;
 		int dmg = 0;
@@ -533,11 +573,15 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 			int ax = (int)(hbox.x + 0.5f) - cam_x;
 			int aw = (int)(hbox.w + 0.5f);
 			int i;
-			int heavy = (p->state == GG_PSTATE_HEAVY_ATK);
+			int heavy = (p->state == GG_PSTATE_HEAVY_ATK ||
+				     p->state == GG_PSTATE_POWER_ATK ||
+				     (p->state == GG_PSTATE_LIGHT_ATK &&
+				      p->combo_step == 2));
 			enum gg_color scol = (heavy || p->empower_timer > 0) ?
 					     GG_COL_BRIGHT_YELLOW :
 					     GG_COL_WHITE;
-			char sch = heavy ? '=' : '-';
+			char sch = heavy ? '=' :
+				   (p->combo_step == 1 ? '~' : '-');
 
 			for (i = 0; i < aw; i++) {
 				put_ch(r, ax + i, sy - 2, sch, scol, 1);
@@ -692,7 +736,7 @@ static void draw_boss_telegraph(struct gg_renderer *r, const struct gg_boss *b,
 			GG_COL_WHITE, 1);
 		snprintf(tag, sizeof(tag), "* %s (%s): %s *",
 			 m->telegraph_tag,
-			 b->beam_high ? "ROLL UNDER!" : "JUMP OVER!",
+			 b->beam_high ? "DUCK/ROLL!" : "JUMP OVER!",
 			 m->name);
 		break;
 	}
@@ -1047,17 +1091,36 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 		put_ch(r, sx, sy, pt->glyph, pt->color, 1);
 	}
 
-	/* 3. Projectiles */
+	/* 3. Projectiles (with velocity-aligned ballistic glyphs) */
 	for (i = 0; i < GG_MAX_PROJECTILES; i++) {
 		const struct gg_projectile *pr = &w->projectiles[i];
 		int sx;
 		int sy;
+		char body;
+		char tip;
 		if (!pr->active)
 			continue;
 		sx = (int)(pr->x + 0.5f) - (cam_x + shake_x);
 		sy = floor_row - (int)(GG_GROUND_Y - pr->y + 0.5f);
-		put_ch(r, sx, sy - 1, pr->glyph, pr->color, 1);
-		put_ch(r, sx + 1, sy - 1, pr->glyph, pr->color, 1);
+		if (pr->directional_glyph) {
+			if (pr->vy < -0.14f)
+				body = (pr->vx >= 0.0f) ? '/' : '\\';
+			else if (pr->vy > 0.14f)
+				body = (pr->vx >= 0.0f) ? '\\' : '/';
+			else
+				body = '-';
+			tip = (pr->vx >= 0.0f) ? '>' : '<';
+			if (pr->vx >= 0.0f) {
+				put_ch(r, sx, sy - 1, body, pr->color, 1);
+				put_ch(r, sx + 1, sy - 1, tip, GG_COL_WHITE, 1);
+			} else {
+				put_ch(r, sx, sy - 1, tip, GG_COL_WHITE, 1);
+				put_ch(r, sx + 1, sy - 1, body, pr->color, 1);
+			}
+		} else {
+			put_ch(r, sx, sy - 1, pr->glyph, pr->color, 1);
+			put_ch(r, sx + 1, sy - 1, pr->glyph, pr->color, 1);
+		}
 	}
 
 	/* 4. Boss & Player */
@@ -1103,6 +1166,10 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 
 	if (w->player.empower_timer > 0) {
 		put_str(r, 63, 0, "*COUNTER*", GG_COL_BRIGHT_YELLOW, 1);
+	} else if (w->player.power_cooldown <= 0) {
+		put_str(r, 63, 0, "[ART:RDY]", GG_COL_CYAN, 1);
+	} else {
+		put_str(r, 63, 0, "[ART:...]", GG_COL_GRAY, 0);
 	}
 
 	put_str(r, 1, 1, "FLASKS:", GG_COL_YELLOW, 1);
@@ -1157,7 +1224,7 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 
 	/* 9. Controls Footer */
 	put_centered(r, r->rows - 1,
-		     "[A/D]Move [W]Jump [F]Dash [SPC]Roll [P]Parry [J]Atk [K]Skl [E]Heal [Q]Quit",
+		     "[A/D]Mv [W/S]Jmp/Dck [F/SPC]Dsh/Rol [P]Pry [J]Fst [K]Hvy/Plg [U]Rng [I]Art",
 		     GG_COL_GRAY, 0);
 }
 

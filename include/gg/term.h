@@ -12,6 +12,8 @@ enum gg_key {
 	GG_KEY_DOWN,
 	GG_KEY_LIGHT_ATK,
 	GG_KEY_HEAVY_ATK,
+	GG_KEY_RANGED_ATK,
+	GG_KEY_POWER_ATK,
 	GG_KEY_ROLL,
 	GG_KEY_DASH,
 	GG_KEY_PARRY,
@@ -26,8 +28,11 @@ struct gg_input_state {
 	int move_left;
 	int move_right;
 	int jump;
+	int crouch;
 	int light_atk;
 	int heavy_atk;
+	int ranged_atk;
+	int power_atk;
 	int roll;
 	int dash;
 	int parry;

@@ -61,11 +61,11 @@ Follow classic UNIX C99 style consistently across `include/`, `src/`, and `tests
 | `include/gg/types.h` | Core constants, enums (`gg_class_id`, `gg_outcome`, `gg_color`), `gg_aabb` helpers |
 | `include/gg/rng.h`, `src/rng.c` | Deterministic `xorshift64*` PRNG with SplitMix64 seeding |
 | `include/gg/term.h`, `src/term.c` | POSIX raw mode, non-blocking input parser, `atexit`/signal-safe terminal restore |
-| `include/gg/player.h`, `src/player.c` | Playable class specs, physics, stamina, dash/air-dash, roll i-frames, Parry, Counter Empower, flasks |
+| `include/gg/player.h`, `src/player.c` | Class specs, kinematic physics, double jump, air-dash, roll i-frames, Parry, 5-attack kit, flasks |
 | `include/gg/boss.h`, `src/boss_catalog.c` | Towering 7–8 row predefined boss templates (5 moves each), battle/Phase II quote pools, procedural modifiers |
 | `src/boss_gen.c` | Procedural boss synthesizer (5 native + 2 inherited moves + modifier + title + intro quote) |
-| `src/boss_ai.c` | Boss state machine (`IDLE`, `CHASE`, `TELEGRAPH`, `ACTIVE`, `RECOVERY`, `STAGGERED`, `PHASE_SHIFT`), 10 attack types |
-| `include/gg/world.h`, `src/world.c` | 160-column 2D scrolling world, camera, hazards (beams/skyfall), hit-stop, rumble, popups, afterimages |
+| `src/boss_ai.c` | Boss state machine (`IDLE`, `CHASE`, `TELEGRAPH`, `ACTIVE`, `RECOVERY`, `STAGGERED`, `PHASE_SHIFT`), ballistic arcs |
+| `include/gg/world.h`, `src/world.c` | 160-col 2D world, ballistic projectiles, player/boss hazards, hit-stop, rumble, popups, afterimages |
 | `include/gg/render.h`, `src/render.c` | Flicker-free double-buffered ANSI canvas, towering sprites, quote bubbles, colored asterisk telegraphs, poise bar |
 | `tests/test_gg.c` | Headless automated C unit tests |
 | `site/`, `.github/workflows/` | Static download website (GitHub Pages), CI matrix, and automated Release packaging |
