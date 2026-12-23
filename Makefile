@@ -1,5 +1,13 @@
 CC      := gcc
-CFLAGS  := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude
+ifeq ($(OS),Windows_NT)
+EXE        := .exe
+PLAT_FLAGS :=
+else
+EXE        :=
+PLAT_FLAGS := -D_POSIX_C_SOURCE=200809L
+endif
+
+CFLAGS  := -std=c99 $(PLAT_FLAGS) -Wall -Wextra -Wpedantic -Werror -O2 -Iinclude
 LDFLAGS := -lm
 
 CORE_SRCS := \
@@ -17,14 +25,14 @@ CORE_OBJS := $(CORE_SRCS:.c=.o)
 MAIN_OBJ  := src/main.o
 TEST_OBJ  := tests/test_gg.o
 
-TARGET      := gg
-TEST_TARGET := test_gg
+TARGET      := gg$(EXE)
+TEST_TARGET := test_gg$(EXE)
 
 .PHONY: all debug test run clean
 
 all: $(TARGET)
 
-debug: CFLAGS := -std=c99 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Werror -g -O0 -Iinclude
+debug: CFLAGS := -std=c99 $(PLAT_FLAGS) -Wall -Wextra -Wpedantic -Werror -g -O0 -Iinclude
 debug: clean $(TARGET)
 
 $(TARGET): $(CORE_OBJS) $(MAIN_OBJ)

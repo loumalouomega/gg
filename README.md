@@ -11,7 +11,7 @@
 [![Download Site](https://img.shields.io/badge/download-website-d29922?style=flat-square&logo=githubpages&logoColor=white)](https://loumalouomega.github.io/gg/)
 [![Standard: C99](https://img.shields.io/badge/standard-ISO%20C99-00599C?style=flat-square&logo=c&logoColor=white)](Makefile)
 [![Dependencies: Zero](https://img.shields.io/badge/dependencies-zero-2ea44f?style=flat-square)](Makefile)
-[![Platform: POSIX](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-4c566a?style=flat-square&logo=linux&logoColor=white)](src/term.c)
+[![Platform: Linux | macOS | Windows](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-4c566a?style=flat-square)](src/term.c)
 [![License: MIT](https://img.shields.io/badge/license-MIT-d29922?style=flat-square)](LICENSE)
 
 <br />
@@ -26,7 +26,7 @@
 
 ## Highlights
 
-- **Portable ISO C99, Zero Dependencies** — Compiles cleanly with `-std=c99 -Wall -Wextra -Wpedantic -Werror` using only standard C99 and POSIX `termios` + ANSI escape codes (no `ncurses` or third-party libraries).
+- **Portable ISO C99, Zero Dependencies** — Compiles cleanly with `-std=c99 -Wall -Wextra -Wpedantic -Werror` using only standard C99 plus POSIX `termios` (Linux/macOS) or Win32 Console Virtual Terminal (Windows) — no `ncurses` or third-party libraries.
 - **Flicker-Free 2D Side-Scrolling Engine** — Double-buffered cell renderer flushed in a single write per frame across a 160-column arena with parallax ruins, sanctum pillars, flickering braziers, fog gates, and dynamic camera tracking.
 - **Towering Bosses & Battle Taunts** — 7–8 row intimidating boss silhouettes loom nearly 3× taller than the player and deliver randomized battle-start & Phase II taunts (*"Your end is here."*, *"Kneel before the ash."*).
 - **10 Boss Attack Types with Color-Coded Telegraphs** — Every boss synthesizes 7 moves across melee crushes, sweeps, lunges, ballistic volleys, radial novas, **Skyfall meteor pillars**, **screen-spanning beams**, and **Earthshatter shockwaves**, each announced by distinct colored asterisk telegraphs (`*`).
@@ -37,8 +37,8 @@
 
 ## Download
 
-- **Download Website**: [loumalouomega.github.io/gg](https://loumalouomega.github.io/gg/) (auto-detects Linux `x86_64` / `arm64` and macOS `arm64` binaries)
-- **GitHub Releases**: [github.com/loumalouomega/gg/releases](https://github.com/loumalouomega/gg/releases) (pre-built tarballs + `SHA256SUMS.txt`)
+- **Download Website**: [loumalouomega.github.io/gg](https://loumalouomega.github.io/gg/) (auto-detects Linux `x86_64` / `arm64`, macOS `arm64`, and Windows `x86_64` binaries)
+- **GitHub Releases**: [github.com/loumalouomega/gg/releases](https://github.com/loumalouomega/gg/releases) (pre-built `.tar.gz` / `.zip` archives + `SHA256SUMS.txt`)
 
 Or build directly from source in seconds:
 

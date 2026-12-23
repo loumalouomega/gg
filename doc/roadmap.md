@@ -55,7 +55,7 @@ This document tracks the planned evolution of **Good Game (`gg`)**, a 2D side-sc
 
 **Goal**: Make `gg` rock-solid across platforms and cleanly reusable as a C library.
 
-- [ ] **Cross-Platform Terminal Layer**: Add a Windows Console (Win32 Virtual Terminal) backend alongside POSIX `termios`
+- [x] **Cross-Platform Terminal Layer**: Native Windows Console (Win32 Virtual Terminal) backend alongside POSIX `termios` with automated `windows-x86_64` CI & Release builds
 - [ ] **Embeddable Library API (`libgg`)**: Formalize `include/gg/gg.h` as a self-contained static library (`libgg.a`) with clean configuration, return status codes, and zero global state leaks
 - [ ] **Data-Driven Boss & Class Specs**: Optional parser for loading custom boss templates and balance tables
 - [ ] **Configurable Keybindings**: Support custom control layouts (Vim `hjkl`, WASD, arrow-first) via config file or CLI flags

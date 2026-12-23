@@ -60,7 +60,7 @@ Follow classic UNIX C99 style consistently across `include/`, `src/`, and `tests
 | `include/gg/gg.h`, `src/game.c`, `src/main.c` | Public entry API, fixed-timestep loop (30 FPS), screen state machine, CLI flags |
 | `include/gg/types.h` | Core constants, enums (`gg_class_id`, `gg_outcome`, `gg_color`), `gg_aabb` helpers |
 | `include/gg/rng.h`, `src/rng.c` | Deterministic `xorshift64*` PRNG with SplitMix64 seeding |
-| `include/gg/term.h`, `src/term.c` | POSIX raw mode, non-blocking input parser, `atexit`/signal-safe terminal restore |
+| `include/gg/term.h`, `src/term.c` | POSIX `termios` & Win32 Console Virtual Terminal raw mode, input parser, safe terminal restore |
 | `include/gg/player.h`, `src/player.c` | Class specs, kinematic physics, double jump, air-dash, roll i-frames, Parry, 5-attack kit, flasks |
 | `include/gg/boss.h`, `src/boss_catalog.c` | Towering 7–8 row predefined boss templates (5 moves each), battle/Phase II quote pools, procedural modifiers |
 | `src/boss_gen.c` | Procedural boss synthesizer (5 native + 2 inherited moves + modifier + title + intro quote) |

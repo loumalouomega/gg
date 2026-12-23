@@ -1,6 +1,13 @@
 #include "gg/rng.h"
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 void gg_rng_seed(struct gg_rng *rng, uint64_t seed)
 {
@@ -41,10 +48,20 @@ float gg_rng_float(struct gg_rng *rng)
 
 uint64_t gg_rng_time_seed(void)
 {
+#ifdef _WIN32
+	FILETIME ft;
+	uint64_t ticks;
+
+	GetSystemTimeAsFileTime(&ft);
+	ticks = ((uint64_t)ft.dwHighDateTime << 32) |
+		(uint64_t)ft.dwLowDateTime;
+	return ticks ^ (uint64_t)GetTickCount();
+#else
 	struct timespec ts;
 
 	if (clock_gettime(CLOCK_REALTIME, &ts) == 0) {
 		return ((uint64_t)ts.tv_sec << 20) ^ (uint64_t)ts.tv_nsec;
 	}
 	return (uint64_t)time(NULL);
+#endif
 }

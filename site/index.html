@@ -59,6 +59,7 @@
           <button class="tab active" data-target="linux-x86_64" role="tab" aria-selected="true">Linux x86_64</button>
           <button class="tab" data-target="linux-arm64" role="tab" aria-selected="false">Linux arm64</button>
           <button class="tab" data-target="macos-arm64" role="tab" aria-selected="false">macOS Apple Silicon</button>
+          <button class="tab" data-target="windows-x86_64" role="tab" aria-selected="false">Windows x86_64</button>
           <button class="tab" data-target="source" role="tab" aria-selected="false">Build from Source</button>
         </div>
         <div class="install-cmd-wrap">
@@ -80,7 +81,7 @@
     <section class="section container" id="downloads">
       <div class="section-head">
         <h2>Binary Downloads</h2>
-        <p id="release-meta">Pre-built single binaries packaged via GitHub Actions for Linux and macOS.</p>
+        <p id="release-meta">Pre-built single binaries packaged via GitHub Actions for Linux, macOS, and Windows.</p>
       </div>
 
       <div class="download-grid">
@@ -111,6 +112,16 @@
           <div class="dl-footer">
             <span class="asset-size" data-size="macos-arm64">tar.gz</span>
             <a class="btn btn-small" data-dl="macos-arm64" href="https://github.com/loumalouomega/gg/releases/latest/download/gg-macos-arm64.tar.gz">Download</a>
+          </div>
+        </article>
+
+        <article class="card dl-card" data-platform="windows-x86_64">
+          <div class="card-tag">Windows</div>
+          <h3>x86_64 (64-bit)</h3>
+          <p>Native Win32 Console build (<code>gg.exe</code>). Runs cleanly in Windows Terminal, PowerShell, and Command Prompt.</p>
+          <div class="dl-footer">
+            <span class="asset-size" data-size="windows-x86_64">zip</span>
+            <a class="btn btn-small" data-dl="windows-x86_64" href="https://github.com/loumalouomega/gg/releases/latest/download/gg-windows-x86_64.zip">Download</a>
           </div>
         </article>
 

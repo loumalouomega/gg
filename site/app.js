@@ -6,7 +6,8 @@
   var LABELS = {
     "linux-x86_64": "Linux x86_64",
     "linux-arm64": "Linux ARM64",
-    "macos-arm64": "macOS Apple Silicon"
+    "macos-arm64": "macOS Apple Silicon",
+    "windows-x86_64": "Windows x86_64"
   };
 
   var state = {
@@ -18,6 +19,9 @@
   function detectPlatform() {
     var ua = (navigator.userAgent || "").toLowerCase();
     var plat = (navigator.platform || "").toLowerCase();
+    if (ua.indexOf("win") !== -1 || plat.indexOf("win") !== -1) {
+      return "windows-x86_64";
+    }
     if (ua.indexOf("mac") !== -1 || plat.indexOf("mac") !== -1) {
       return "macos-arm64";
     }
@@ -28,13 +32,16 @@
   }
 
   function formatBytes(bytes) {
-    if (!bytes || bytes <= 0) return "tar.gz";
+    if (!bytes || bytes <= 0) return "archive";
     return (bytes / 1024).toFixed(1) + " KB";
   }
 
   function latestAssetUrl(target) {
     if (target === "checksums") {
       return RELEASES_URL + "/latest/download/SHA256SUMS.txt";
+    }
+    if (target === "windows-x86_64") {
+      return RELEASES_URL + "/latest/download/gg-windows-x86_64.zip";
     }
     return RELEASES_URL + "/latest/download/gg-" + target + ".tar.gz";
   }
@@ -45,6 +52,9 @@
     }
     var asset = state.assets[target];
     var url = (asset && asset.url) ? asset.url : latestAssetUrl(target);
+    if (target === "windows-x86_64") {
+      return "irm " + url + " -OutFile gg.zip; Expand-Archive gg.zip -DestinationPath . -Force; .\\gg\\gg.exe";
+    }
     return "curl -fsSL " + url + " | tar -xz && ./gg/gg";
   }
 
@@ -77,9 +87,10 @@
       label.textContent = "Download for " + LABELS[plat];
       sub.textContent = state.tag + " \u00b7 " + formatBytes(asset.size);
     } else {
+      var ext = plat === "windows-x86_64" ? ".zip" : ".tar.gz";
       btn.href = latestAssetUrl(plat);
       label.textContent = "Download for " + LABELS[plat];
-      sub.textContent = "gg-" + plat + ".tar.gz";
+      sub.textContent = "gg-" + plat + ext;
     }
   }
 
@@ -107,6 +118,8 @@
         state.assets["linux-arm64"] = { url: a.browser_download_url, size: a.size };
       } else if (name.indexOf("macos-arm64") !== -1) {
         state.assets["macos-arm64"] = { url: a.browser_download_url, size: a.size };
+      } else if (name.indexOf("windows-x86_64") !== -1) {
+        state.assets["windows-x86_64"] = { url: a.browser_download_url, size: a.size };
       } else if (name === "SHA256SUMS.txt") {
         state.assets["checksums"] = { url: a.browser_download_url, size: a.size };
       }

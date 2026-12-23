@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag name (e.g. v0.1.0)'
+        description: 'Release tag name (e.g. v0.2.1)'
         required: true
         type: string
 
@@ -24,44 +24,52 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: linux-x86_64
+            bin: gg
+            ext: tar.gz
           - os: ubuntu-24.04-arm
             target: linux-arm64
+            bin: gg
+            ext: tar.gz
           - os: macos-latest
             target: macos-arm64
+            bin: gg
+            ext: tar.gz
+          - os: windows-latest
+            target: windows-x86_64
+            bin: gg.exe
+            ext: zip
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Resolve tag name
-        id: meta
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Build and test release binary
+        shell: bash
         run: |
-          make clean
-          make
-          make test
-          strip gg || true
+          MAKE_CMD="$(command -v make || command -v mingw32-make)"
+          "$MAKE_CMD" clean
+          "$MAKE_CMD"
+          "$MAKE_CMD" test
+          strip ${{ matrix.bin }} || true
 
       - name: Package release archive
+        shell: bash
         run: |
           PKG="gg-${{ matrix.target }}"
           mkdir -p "dist/gg"
-          cp gg README.md LICENSE "dist/gg/"
-          tar -C dist -czf "dist/${PKG}.tar.gz" gg
+          cp "${{ matrix.bin }}" README.md LICENSE "dist/gg/"
+          if [ "${{ matrix.ext }}" = "zip" ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path 'dist/gg' -DestinationPath 'dist/${PKG}.zip' -Force"
+          else
+            tar -C dist -czf "dist/${PKG}.tar.gz" gg
+          fi
           rm -rf dist/gg
 
       - name: Upload release archive
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.target }}
-          path: dist/*.tar.gz
+          path: dist/gg-*
 
   publish-release:
     name: Publish GitHub Release
@@ -82,7 +90,7 @@ jobs:
       - name: Generate SHA256 checksums
         run: |
           cd dist
-          sha256sum gg-*.tar.gz > SHA256SUMS.txt
+          sha256sum gg-*.tar.gz gg-*.zip > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Create or update GitHub Release
@@ -96,10 +104,10 @@ jobs:
           fi
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release upload "${TAG}" dist/gg-*.tar.gz dist/SHA256SUMS.txt --clobber
+            gh release upload "${TAG}" dist/gg-*.tar.gz dist/gg-*.zip dist/SHA256SUMS.txt --clobber
           else
             gh release create "${TAG}" \
-              dist/gg-*.tar.gz dist/SHA256SUMS.txt \
+              dist/gg-*.tar.gz dist/gg-*.zip dist/SHA256SUMS.txt \
               --title "Good Game ${TAG}" \
               --generate-notes
           fi

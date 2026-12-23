@@ -17,12 +17,19 @@ jobs:
           - name: linux-x86_64-gcc
             os: ubuntu-24.04
             cc: gcc
+            bin: gg
           - name: linux-x86_64-clang
             os: ubuntu-24.04
             cc: clang
+            bin: gg
           - name: macos-arm64-clang
             os: macos-latest
             cc: clang
+            bin: gg
+          - name: windows-x86_64-gcc
+            os: windows-latest
+            cc: gcc
+            bin: gg.exe
 
     steps:
       - name: Checkout repository
@@ -33,15 +40,17 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y clang
 
       - name: Build and run unit tests
+        shell: bash
         run: |
-          make clean
-          make CC=${{ matrix.cc }}
-          make test CC=${{ matrix.cc }}
-          ./gg --help
+          MAKE_CMD="$(command -v make || command -v mingw32-make)"
+          "$MAKE_CMD" clean
+          "$MAKE_CMD" CC=${{ matrix.cc }}
+          "$MAKE_CMD" test CC=${{ matrix.cc }}
+          ./${{ matrix.bin }} --help
 
       - name: Upload compiled binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: gg-${{ matrix.name }}
-          path: gg
+          path: ${{ matrix.bin }}
           retention-days: 14
