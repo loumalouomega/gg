@@ -38,6 +38,18 @@ This document tracks the planned evolution of **Good Game (`gg`)**, a 2D side-sc
 
 ---
 
+## Phase 1.5 — Visual Fidelity, Combat Precision & Effects
+
+**Goal**: Elevate visual readability, animation craft, and frame-accurate combat feel.
+
+- [ ] **Higher Resolution Rendering**: Support larger virtual canvases and dynamic terminal scaling (120×36, 160×48, and beyond), plus an optional sub-cell half-block / Braille high-resolution mode with crisp aspect-ratio scaling and responsive HUD layout
+- [ ] **Proper Keyframe Animations**: Dedicated multi-frame animation sheets with anticipation, strike, follow-through, recovery, stagger, and death transitions for every player class and boss archetype (replacing single-pose swaps)
+- [ ] **Refined Hitboxes & Hurtboxes**: Multi-zone hitboxes/hurtboxes aligned precisely to sprite limbs, weapon arcs, and boss weak spots, plus an optional `--debug-hitboxes` overlay flag for tuning and verification
+- [ ] **Invulnerability Times (i-frames) Polish**: Frame-accurate, tunable i-frame windows across dodge rolls, air-dashes, parry recoveries, post-hit knockback, and boss phase shifts, paired with clear silhouette flicker/outline feedback
+- [ ] **Impact Feedback & Visual Effects**: Layered hit-flash frames, directional slash/spark trails, expanding shockwave rings, persistent scorch marks and floor dust, weapon-clash bursts, brief screen-flash accents, and tuned hit-stop & micro-rumble curves
+
+---
+
 ## Phase 2 — Audio, Procedural World & Progression
 
 **Goal**: Add atmospheric audio and expand beyond single-arena encounters into full procedural runs.
