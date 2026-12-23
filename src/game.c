@@ -109,13 +109,21 @@ enum gg_outcome gg_run(const struct gg_config *cfg)
 			gg_render_world(&renderer, &world);
 
 			if (world.boss.hp <= 0) {
-				last_outcome = GG_OUTCOME_VICTORY;
-				outcome_ticks = 0;
-				screen = GG_SCREEN_OUTCOME;
+				if (outcome_ticks == 0)
+					last_outcome = GG_OUTCOME_VICTORY;
+				outcome_ticks++;
+				if (outcome_ticks >= 22) {
+					outcome_ticks = 0;
+					screen = GG_SCREEN_OUTCOME;
+				}
 			} else if (world.player.hp <= 0) {
-				last_outcome = GG_OUTCOME_DEFEAT;
-				outcome_ticks = 0;
-				screen = GG_SCREEN_OUTCOME;
+				if (outcome_ticks == 0)
+					last_outcome = GG_OUTCOME_DEFEAT;
+				outcome_ticks++;
+				if (outcome_ticks >= 16) {
+					outcome_ticks = 0;
+					screen = GG_SCREEN_OUTCOME;
+				}
 			}
 			break;
 

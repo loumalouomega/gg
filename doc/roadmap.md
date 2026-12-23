@@ -24,19 +24,24 @@ This document tracks the planned evolution of **Good Game (`gg`)**, a 2D side-sc
 
 **Goal**: Deepen mechanical skill expression and make every clash feel weighty in ASCII.
 
-- [ ] **Parry & Riposte**: Timed shield/blade parry window against melee telegraphs for high-damage critical ripostes
-- [ ] **Poise & Stagger**: Boss stagger gauge that opens brief visceral punish windows after heavy attacks
-- [ ] **Hit-Stop & Impact Juice**: Subtle freeze-frames on heavy hits, floating damage numbers, directional knockback arcs
-- [ ] **Richer Multi-Frame Animations**: Distinct windup, strike, recovery, and death animations for all classes and boss templates
+- [x] **Dashing & Air-Dash**: Fast stamina-driven dash burst (`F`/`;` or double-tap `A`/`D`) with ghost afterimages and speed streaks
+- [x] **Enemy Menace & Screen Rumble**: Graduated 2D screen shake, heavy boss footstep tremors, telegraph build-up rumbles, and viewport dread vignettes
+- [x] **Towering Bosses & Battle Taunts**: 7–9 row imposing boss silhouettes that tower over the player and deliver randomized battle-start & Phase II quotes
+- [x] **Color-Coded Telegraphs & Expanded Boss Arsenals**: 10 distinct attack types (melee, ranged volleys, powers, skyfall meteor pillars, screen-spanning beams, seismic shockwaves) with color-coded asterisk telegraphs so players can read and evade each attack
+- [x] **Poise & Stagger**: Visible boss poise gauge that breaks into punishable stagger windows with bonus critical damage
+- [x] **Parry, Deflect & Perfect Dodge Counter**: Timed parry (`P`/`V`) to deflect attacks and shatter boss poise, plus stamina refill & empowered counter-strikes on Perfect Dodge rolls
+- [x] **Hit-Stop & Impact Juice**: Freeze-frames on heavy hits, directional knockback & spark bursts, and floating combat popups (`-34`, `DODGE!`, `PARRY!`, `COUNTER!`, `STAGGER!`)
+- [x] **Richer Multi-Frame Animations**: Animated stride/wing/hover cycles, 3-frame tumble rolls, multi-row slash arcs, and boss death collapse frames
 - [ ] **Arena Geometry & Hazards**: Elevated platforms/ledges, destructible pillars, and lingering hazard pools (fire, frost, abyss)
 - [ ] **Fog Gate Intro**: Short atmospheric walk-in and boss title reveal before combat begins
 
 ---
 
-## Phase 2 — Procedural World & Progression
+## Phase 2 — Audio, Procedural World & Progression
 
-**Goal**: Expand beyond single-arena encounters into full procedural runs.
+**Goal**: Add atmospheric audio and expand beyond single-arena encounters into full procedural runs.
 
+- [ ] **Music & Sound Effects**: Procedural chiptune / synthesized boss music with Phase II tempo escalation, menu/victory/defeat motifs, and crisp combat SFX (optional zero-dependency audio backend with `--mute` flag)
 - [ ] **Pre-Boss Gauntlet**: Side-scrolling procedural corridors with minor enemies and a bonfire checkpoint before the fog gate
 - [ ] **Expanded Boss Catalog**: 8+ predefined boss templates, multi-part bosses, and rare dual-boss encounters
 - [ ] **Procedural Arena Themes**: Cathedral, Iron Crypt, Sunken Ash, and Belfry tilesets paired with boss titles

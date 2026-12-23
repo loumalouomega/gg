@@ -61,13 +61,14 @@ Follow classic UNIX C99 style consistently across `include/`, `src/`, and `tests
 | `include/gg/types.h` | Core constants, enums (`gg_class_id`, `gg_outcome`, `gg_color`), `gg_aabb` helpers |
 | `include/gg/rng.h`, `src/rng.c` | Deterministic `xorshift64*` PRNG with SplitMix64 seeding |
 | `include/gg/term.h`, `src/term.c` | POSIX raw mode, non-blocking input parser, `atexit`/signal-safe terminal restore |
-| `include/gg/player.h`, `src/player.c` | Playable class specs, physics, stamina, roll i-frames, attacks, healing flasks |
-| `include/gg/boss.h`, `src/boss_catalog.c` | Handcrafted predefined boss templates and procedural modifiers |
-| `src/boss_gen.c` | Procedural boss synthesizer (primary + inherited secondary move + modifier + title) |
-| `src/boss_ai.c` | Boss state machine (`IDLE`, `CHASE`, `TELEGRAPH`, `ACTIVE`, `RECOVERY`, `PHASE_SHIFT`) |
-| `include/gg/world.h`, `src/world.c` | 160-column 2D scrolling world, camera tracking, projectiles, particles, combat |
-| `include/gg/render.h`, `src/render.c` | Flicker-free double-buffered ANSI canvas, sprites, parallax arena, HUD, banners |
+| `include/gg/player.h`, `src/player.c` | Playable class specs, physics, stamina, dash/air-dash, roll i-frames, Parry, Counter Empower, flasks |
+| `include/gg/boss.h`, `src/boss_catalog.c` | Towering 7–8 row predefined boss templates (5 moves each), battle/Phase II quote pools, procedural modifiers |
+| `src/boss_gen.c` | Procedural boss synthesizer (5 native + 2 inherited moves + modifier + title + intro quote) |
+| `src/boss_ai.c` | Boss state machine (`IDLE`, `CHASE`, `TELEGRAPH`, `ACTIVE`, `RECOVERY`, `STAGGERED`, `PHASE_SHIFT`), 10 attack types |
+| `include/gg/world.h`, `src/world.c` | 160-column 2D scrolling world, camera, hazards (beams/skyfall), hit-stop, rumble, popups, afterimages |
+| `include/gg/render.h`, `src/render.c` | Flicker-free double-buffered ANSI canvas, towering sprites, quote bubbles, colored asterisk telegraphs, poise bar |
 | `tests/test_gg.c` | Headless automated C unit tests |
+| `site/`, `.github/workflows/` | Static download website (GitHub Pages), CI matrix, and automated Release packaging |
 
 ---
 
@@ -75,8 +76,8 @@ Follow classic UNIX C99 style consistently across `include/`, `src/`, and `tests
 
 1. **Terminal Safety**: Any exit path (normal quit, error, `SIGINT`, `SIGTERM`, Ctrl-C) must restore original `termios` attributes, show the cursor (`\x1b[?25h`), and leave the alternate screen buffer (`\x1b[?1049l`).
 2. **Flicker-Free Output**: Render into `struct gg_renderer`'s 2D cell buffer and flush once per frame using explicit row cursor addressing (`\x1b[<row>;1H`). Never scatter raw `printf()` calls across gameplay code or rely on `\n` in raw mode (`OPOST` is disabled).
-3. **Deterministic Simulation**: Always use `struct gg_rng` (`gg_rng_next`, `gg_rng_range`, `gg_rng_float`) — never `rand()`/`srand()`. Identical `--seed` values must always synthesize the same procedural boss.
-4. **Procedural Boss Fairness**: Bosses are synthesized from predefined templates (`boss_catalog.c`) by combining a primary archetype with one inherited move from a distinct secondary archetype plus a modifier. Keep telegraphs reactable (`>= 10` ticks even in Phase II) and render visual danger cues before active hitboxes.
+3. **Deterministic Simulation**: Always use `struct gg_rng` (`gg_rng_next`, `gg_rng_range`, `gg_rng_float`) — never `rand()`/`srand()`. Identical `--seed` values must always synthesize the same procedural boss and opening quote.
+4. **Procedural Boss Fairness**: Bosses are synthesized from towering predefined templates (`boss_catalog.c`, `height >= 7`) by combining a primary archetype (5 native moves) with 2 inherited moves from a distinct secondary archetype plus a modifier. Keep telegraphs reactable (`>= 10` ticks in Phase II, `>= 16` ticks for screen-spanning attacks) and render color-coded asterisk danger cues before active hitboxes.
 5. **Headless Testability**: Core simulation (`rng`, `player`, `boss_*`, `world`, and off-screen `render` canvas population) must remain testable without a live TTY.
 
 ---

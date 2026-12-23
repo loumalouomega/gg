@@ -13,6 +13,8 @@ enum gg_key {
 	GG_KEY_LIGHT_ATK,
 	GG_KEY_HEAVY_ATK,
 	GG_KEY_ROLL,
+	GG_KEY_DASH,
+	GG_KEY_PARRY,
 	GG_KEY_HEAL,
 	GG_KEY_CONFIRM,
 	GG_KEY_RETRY,
@@ -27,6 +29,8 @@ struct gg_input_state {
 	int light_atk;
 	int heavy_atk;
 	int roll;
+	int dash;
+	int parry;
 	int heal;
 	int confirm;
 	int retry;

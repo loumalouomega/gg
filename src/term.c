@@ -177,6 +177,17 @@ int gg_term_poll_input(struct gg_input_state *in)
 		case 'L':
 			in->roll = 1;
 			break;
+		case 'f':
+		case 'F':
+		case ';':
+			in->dash = 1;
+			break;
+		case 'p':
+		case 'P':
+		case 'v':
+		case 'V':
+			in->parry = 1;
+			break;
 		case 'e':
 		case 'E':
 		case 'h':

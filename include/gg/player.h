@@ -11,6 +11,8 @@ enum gg_player_state {
 	GG_PSTATE_RUN,
 	GG_PSTATE_JUMP,
 	GG_PSTATE_ROLL,
+	GG_PSTATE_DASH,
+	GG_PSTATE_PARRY,
 	GG_PSTATE_LIGHT_ATK,
 	GG_PSTATE_HEAVY_ATK,
 	GG_PSTATE_BLOCK,
@@ -32,6 +34,9 @@ struct gg_class_spec {
 	float roll_speed;
 	int roll_ticks;
 	int roll_iframes;
+	float dash_speed;
+	int dash_ticks;
+	float dash_stamina;
 	int light_damage;
 	int heavy_damage;
 	float light_reach;
@@ -74,6 +79,15 @@ struct gg_player {
 	int hit_flash_timer;
 	int move_hold_timer;
 	int move_hold_dir;
+	int dash_cooldown;
+	int air_dash_used;
+	int last_tap_dir;
+	int last_tap_timer;
+	int prev_move_left;
+	int prev_move_right;
+	int dodge_notified;
+	int empower_timer;
+	int parry_cooldown;
 	int atk_hit_applied;
 	int projectile_spawned;
 
@@ -87,7 +101,8 @@ void gg_player_update(struct gg_player *p, const struct gg_input_state *in,
 		      struct gg_world *world);
 struct gg_aabb gg_player_hurtbox(const struct gg_player *p);
 int gg_player_attack_hitbox(const struct gg_player *p, struct gg_aabb *out,
-			    int *damage);
+			    int *damage, int *poise_damage);
+int gg_player_is_parrying(const struct gg_player *p);
 int gg_player_take_damage(struct gg_player *p, int amount, int source_dir,
 			  struct gg_world *world);
 

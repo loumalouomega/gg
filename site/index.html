@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Good Game (gg) — Terminal ASCII Souls-Like</title>
+  <meta name="description" content="Download Good Game (gg), a 2D side-scrolling ASCII Souls-like boss-rush game written in portable ISO C99 with zero dependencies." />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ember-glow" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#top">
+        <img src="assets/icon.png" alt="gg crest" width="32" height="32" />
+        <span>Good Game <code>gg</code></span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#downloads">Downloads</a>
+        <a href="#classes">Classes</a>
+        <a href="#controls">Controls</a>
+        <a href="https://github.com/loumalouomega/gg/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/loumalouomega/gg" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <div class="hero-crest">
+        <img src="assets/icon.png" alt="Good Game bonfire crest" width="124" height="124" />
+      </div>
+      <div class="pill-row">
+        <span class="pill pill-gold" id="release-pill">Latest Release</span>
+        <span class="pill">ISO C99</span>
+        <span class="pill">Zero Dependencies</span>
+        <span class="pill">MIT License</span>
+      </div>
+      <h1>Good Game <span class="accent">(gg)</span></h1>
+      <p class="subtitle">
+        A 2D side-scrolling ASCII Souls-like boss-rush game for your terminal.
+        Dash, roll with i-frames, shatter boss poise, and face procedurally synthesized bosses at 30 FPS — no ncurses required.
+      </p>
+
+      <div class="cta-row">
+        <a class="btn btn-primary" id="primary-download" href="https://github.com/loumalouomega/gg/releases">
+          <span id="primary-download-label">Download Latest Binary</span>
+          <span class="btn-sub" id="primary-download-sub">GitHub Releases</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/loumalouomega/gg/releases" target="_blank" rel="noopener">
+          All Releases &amp; Checksums
+        </a>
+      </div>
+
+      <div class="install-box">
+        <div class="install-tabs" role="tablist" aria-label="Install platform">
+          <button class="tab active" data-target="linux-x86_64" role="tab" aria-selected="true">Linux x86_64</button>
+          <button class="tab" data-target="linux-arm64" role="tab" aria-selected="false">Linux arm64</button>
+          <button class="tab" data-target="macos-arm64" role="tab" aria-selected="false">macOS Apple Silicon</button>
+          <button class="tab" data-target="source" role="tab" aria-selected="false">Build from Source</button>
+        </div>
+        <div class="install-cmd-wrap">
+          <pre><code id="install-cmd">git clone https://github.com/loumalouomega/gg.git && cd gg && make && ./gg</code></pre>
+          <button class="copy-btn" id="copy-btn" type="button" aria-label="Copy install command">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="showcase container">
+      <div class="gif-frame">
+        <img src="assets/gameplay.gif" alt="Live terminal gameplay of Good Game" width="748" height="486" />
+      </div>
+      <p class="caption">
+        Captured live from <code>./gg --seed 77</code> — towering bosses, battle taunts, color-coded asterisk telegraphs, dashing, screen rumble, and the classic Souls outcome.
+      </p>
+    </section>
+
+    <section class="section container" id="downloads">
+      <div class="section-head">
+        <h2>Binary Downloads</h2>
+        <p id="release-meta">Pre-built single binaries packaged via GitHub Actions for Linux and macOS.</p>
+      </div>
+
+      <div class="download-grid">
+        <article class="card dl-card" data-platform="linux-x86_64">
+          <div class="card-tag">Linux</div>
+          <h3>x86_64 (64-bit)</h3>
+          <p>Built on Ubuntu 24.04 with strict ISO C99 flags. Extract and run <code>./gg</code> in any ANSI terminal.</p>
+          <div class="dl-footer">
+            <span class="asset-size" data-size="linux-x86_64">tar.gz</span>
+            <a class="btn btn-small" data-dl="linux-x86_64" href="https://github.com/loumalouomega/gg/releases/latest/download/gg-linux-x86_64.tar.gz">Download</a>
+          </div>
+        </article>
+
+        <article class="card dl-card" data-platform="linux-arm64">
+          <div class="card-tag">Linux</div>
+          <h3>ARM64 (aarch64)</h3>
+          <p>Native ARM64 build for Raspberry Pi, Linux ARM laptops, and ARM cloud servers.</p>
+          <div class="dl-footer">
+            <span class="asset-size" data-size="linux-arm64">tar.gz</span>
+            <a class="btn btn-small" data-dl="linux-arm64" href="https://github.com/loumalouomega/gg/releases/latest/download/gg-linux-arm64.tar.gz">Download</a>
+          </div>
+        </article>
+
+        <article class="card dl-card" data-platform="macos-arm64">
+          <div class="card-tag">macOS</div>
+          <h3>Apple Silicon (arm64)</h3>
+          <p>Compiled natively on macOS with Clang. Works in Terminal.app, iTerm2, Alacritty, and Kitty.</p>
+          <div class="dl-footer">
+            <span class="asset-size" data-size="macos-arm64">tar.gz</span>
+            <a class="btn btn-small" data-dl="macos-arm64" href="https://github.com/loumalouomega/gg/releases/latest/download/gg-macos-arm64.tar.gz">Download</a>
+          </div>
+        </article>
+
+        <article class="card dl-card checksum-card">
+          <div class="card-tag">Verify</div>
+          <h3>SHA256 Checksums</h3>
+          <p>Verify archive integrity with <code>sha256sum -c SHA256SUMS.txt</code> after downloading.</p>
+          <div class="dl-footer">
+            <span class="asset-size">SHA256SUMS.txt</span>
+            <a class="btn btn-small btn-ghost" data-dl="checksums" href="https://github.com/loumalouomega/gg/releases/latest/download/SHA256SUMS.txt">View File</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="section container" id="classes">
+      <div class="section-head">
+        <h2>Choose Your Vessel</h2>
+        <p>Three starter classes built for distinct spacing, stamina rhythm, and boss-punish styles.</p>
+      </div>
+
+      <div class="class-grid">
+        <article class="card">
+          <div class="class-head">
+            <span class="class-badge badge-cyan">[1] Knight</span>
+            <span class="class-role">Vanguard of Iron</span>
+          </div>
+          <ul class="stat-list">
+            <li><span>HP</span><strong>130</strong></li>
+            <li><span>Stamina</span><strong>100</strong></li>
+            <li><span>Damage</span><strong>18 / 34</strong></li>
+            <li><span>Skill</span><strong>Guarded Cleave</strong></li>
+          </ul>
+          <p class="card-desc">High survivability. Shields 75% of incoming damage during heavy windup before delivering a poise-breaking cleave.</p>
+        </article>
+
+        <article class="card">
+          <div class="class-head">
+            <span class="class-badge badge-green">[2] Rogue</span>
+            <span class="class-role">Shadow Blade</span>
+          </div>
+          <ul class="stat-list">
+            <li><span>HP</span><strong>95</strong></li>
+            <li><span>Stamina</span><strong>120</strong></li>
+            <li><span>Damage</span><strong>14 / 28</strong></li>
+            <li><span>Skill</span><strong>Shadow Lunge</strong></li>
+          </ul>
+          <p class="card-desc">Fast footsteps, swift shadow dash, extended roll i-frames, and a forward-surging lunge strike.</p>
+        </article>
+
+        <article class="card">
+          <div class="class-head">
+            <span class="class-badge badge-gold">[3] Pyromancer</span>
+            <span class="class-role">Keeper of Embers</span>
+          </div>
+          <ul class="stat-list">
+            <li><span>HP</span><strong>100</strong></li>
+            <li><span>Stamina</span><strong>110</strong></li>
+            <li><span>Damage</span><strong>12 / 26</strong></li>
+            <li><span>Skill</span><strong>Great Fireball</strong></li>
+          </ul>
+          <p class="card-desc">Hurls blazing fireballs across the 160-column arena to control distance and punish boss recovery.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section container" id="controls">
+      <div class="section-head">
+        <h2>Controls &amp; Procedural Bosses</h2>
+        <p>Every run remixes a primary and secondary archetype (Warden, Blademaster, Pontiff, Gargoyle) with a modifier and deterministic <code>--seed</code>.</p>
+      </div>
+
+      <div class="controls-grid">
+        <div class="control-item"><kbd>A</kbd> / <kbd>D</kbd><span>Move left / right</span></div>
+        <div class="control-item"><kbd>W</kbd> / <kbd>Up</kbd><span>Jump over waves</span></div>
+        <div class="control-item"><kbd>F</kbd> / <kbd>2x A/D</kbd><span>Ground or air dash</span></div>
+        <div class="control-item"><kbd>Space</kbd> / <kbd>L</kbd><span>Dodge roll (Perfect Counter)</span></div>
+        <div class="control-item"><kbd>P</kbd> / <kbd>V</kbd><span>Timed parry / deflect</span></div>
+        <div class="control-item"><kbd>J</kbd> / <kbd>Z</kbd><span>Light attack</span></div>
+        <div class="control-item"><kbd>K</kbd> / <kbd>X</kbd><span>Heavy / class skill</span></div>
+        <div class="control-item"><kbd>E</kbd> / <kbd>H</kbd><span>Healing flask (3x)</span></div>
+        <div class="control-item"><kbd>Q</kbd><span>Quit cleanly</span></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Good Game (<code>gg</code>) — Portable ISO C99</span>
+      <div class="footer-links">
+        <a href="https://github.com/loumalouomega/gg" target="_blank" rel="noopener">Source</a>
+        <a href="https://github.com/loumalouomega/gg/blob/master/doc/roadmap.md" target="_blank" rel="noopener">Roadmap</a>
+        <a href="https://github.com/loumalouomega/gg/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/loumalouomega/gg/blob/master/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

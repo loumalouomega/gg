@@ -272,7 +272,6 @@ static void draw_arena_bg(struct gg_renderer *r, const struct gg_world *w,
 				put_ch(r, sx, floor_row - 1, '_',
 				       GG_COL_GRAY, 0);
 			} else if (mod == 14) {
-				/* Flickering brazier */
 				char flame = ((w->tick / 3 + wx) % 2 == 0) ?
 					     '^' : '*';
 				enum gg_color fc = ((w->tick / 5) % 2 == 0) ?
@@ -294,6 +293,93 @@ static void draw_arena_bg(struct gg_renderer *r, const struct gg_world *w,
 	}
 }
 
+static void draw_hazards(struct gg_renderer *r, const struct gg_world *w,
+			 int cam_x, int floor_row)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_HAZARDS; i++) {
+		const struct gg_hazard *hz = &w->hazards[i];
+		int sx0;
+		int sy_bot;
+		int sw;
+		int sh;
+		int x;
+		int y;
+
+		if (!hz->active)
+			continue;
+		sx0 = (int)(hz->x + 0.5f) - cam_x;
+		sy_bot = floor_row - (int)(GG_GROUND_Y - hz->y + 0.5f);
+		sw = (int)(hz->w + 0.5f);
+		sh = (int)(hz->h + 0.5f);
+		if (sw < 1)
+			sw = 1;
+		if (sh < 1)
+			sh = 1;
+
+		for (y = sy_bot - sh; y < sy_bot; y++) {
+			if (y < 2 || y >= floor_row)
+				continue;
+			for (x = sx0; x < sx0 + sw; x++) {
+				char ch = hz->glyph;
+				enum gg_color col = hz->color;
+				if (hz->glyph == '|') {
+					/* Skyfall pillar */
+					if (x == sx0 || x == sx0 + sw - 1)
+						ch = ((y + w->tick) % 2 == 0) ?
+						     '*' : '|';
+					else
+						ch = '#';
+					if ((y + w->tick) % 3 == 0)
+						col = GG_COL_BRIGHT_YELLOW;
+				} else if (hz->glyph == '=') {
+					/* Cataclysm screen beam */
+					if (y == sy_bot - sh)
+						ch = ((x + w->tick) % 2 == 0) ?
+						     '=' : '*';
+					else
+						ch = '#';
+					if ((x + w->tick) % 4 == 0)
+						col = GG_COL_WHITE;
+				}
+				put_ch(r, x, y, ch, col, 1);
+			}
+		}
+	}
+}
+
+static void draw_afterimages(struct gg_renderer *r, const struct gg_world *w,
+			     int cam_x, int floor_row)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_AFTERIMAGES; i++) {
+		const struct gg_afterimage *ai = &w->afterimages[i];
+		int sx;
+		int sy;
+		enum gg_color col;
+
+		if (!ai->active)
+			continue;
+		sx = (int)(ai->x + 0.5f) - cam_x;
+		sy = floor_row - (int)(GG_GROUND_Y - ai->y + 0.5f);
+		col = (ai->ttl > 4) ? ai->color : GG_COL_GRAY;
+
+		if (ai->glyph == 'o') {
+			put_str(r, sx, sy - 1, "(.)", col, 0);
+		} else if (ai->glyph == '#') {
+			put_str(r, sx, sy - 5, " :###: ", col, 0);
+			put_str(r, sx, sy - 4, " :###: ", col, 0);
+			put_str(r, sx, sy - 3, " :###: ", col, 0);
+		} else {
+			put_str(r, sx, sy - 2, "==", col, 0);
+			put_ch(r, sx + (ai->facing > 0 ? 2 : -1), sy - 2,
+			       ai->facing > 0 ? '>' : '<', col, ai->ttl > 4);
+		}
+	}
+}
+
 static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 			       int cam_x, int floor_row, int tick)
 {
@@ -301,31 +387,80 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 	int sy = floor_row - (int)(GG_GROUND_Y - p->y + 0.5f);
 	enum gg_color col = p->spec->color;
 	int bold = 1;
+	int idle_bob = (p->state == GG_PSTATE_IDLE && ((tick / 12) % 2 == 1));
 
 	if (p->hit_flash_timer > 0)
 		col = GG_COL_BRIGHT_RED;
 	else if (p->iframe_timer > 0 && (tick % 2 == 0))
 		col = GG_COL_WHITE;
 
+	/* Empowered counter glint above player */
+	if (p->empower_timer > 0 && p->hp > 0 && (tick % 2 == 0)) {
+		put_ch(r, sx + 1, sy - 4, '*', GG_COL_BRIGHT_YELLOW, 1);
+	}
+
 	if (p->state == GG_PSTATE_DEAD) {
 		put_str(r, sx, sy - 1, "_x_", GG_COL_RED, 1);
 		return;
 	}
 
+	/* 3-frame tumble dodge roll */
 	if (p->state == GG_PSTATE_ROLL) {
-		put_str(r, sx, sy - 1, "(o)", GG_COL_WHITE, 1);
+		int phase = p->state_timer % 3;
+		const char *pose = (phase == 0) ? "(o)" :
+				   (phase == 1) ? "(@)" : "(_)";
+		put_str(r, sx, sy - 1, pose, GG_COL_WHITE, 1);
 		return;
 	}
 
+	/* Forward-leaning dash burst pose */
+	if (p->state == GG_PSTATE_DASH) {
+		if (p->facing > 0) {
+			put_str(r, sx - 2, sy - 2, "===", GG_COL_WHITE, 1);
+			put_str(r, sx + 1, sy - 3, "[o>", col, 1);
+			put_str(r, sx + 1, sy - 2, "/_>", col, 1);
+		} else {
+			put_str(r, sx + 2, sy - 2, "===", GG_COL_WHITE, 1);
+			put_str(r, sx - 1, sy - 3, "<o]", col, 1);
+			put_str(r, sx - 1, sy - 2, "<_\\", col, 1);
+		}
+		return;
+	}
+
+	/* Timed Parry / Deflect stance */
+	if (p->state == GG_PSTATE_PARRY) {
+		int active = gg_player_is_parrying(p);
+		enum gg_color pcol = active ? GG_COL_BRIGHT_YELLOW :
+					      GG_COL_GRAY;
+		put_str(r, sx, sy - 3, "[O]", col, 1);
+		put_str(r, sx, sy - 2, p->facing > 0 ? "/|)" : "(|\\", pcol, 1);
+		put_str(r, sx, sy - 1, "/ \\", col, 1);
+		if (active) {
+			put_ch(r, p->facing > 0 ? sx + 3 : sx - 1, sy - 2,
+			       '*', GG_COL_BRIGHT_YELLOW, 1);
+		}
+		return;
+	}
+
+	/* Flask heal animation */
 	if (p->state == GG_PSTATE_HEAL) {
-		put_ch(r, sx + 1, sy - 4, '+', GG_COL_BRIGHT_YELLOW, 1);
+		put_ch(r, sx + 1, sy - 4, (tick % 2 == 0) ? '+' : '*',
+		       GG_COL_BRIGHT_YELLOW, 1);
 		put_str(r, sx, sy - 3, " o ", col, bold);
 		put_str(r, sx, sy - 2, "/U\\", GG_COL_BRIGHT_YELLOW, 1);
 		put_str(r, sx, sy - 1, "/ \\", col, bold);
 		return;
 	}
 
-	/* Head */
+	/* Hurt recoil pose */
+	if (p->state == GG_PSTATE_HURT) {
+		put_str(r, sx, sy - 3, "\\o/", GG_COL_BRIGHT_RED, 1);
+		put_str(r, sx, sy - 2, " | ", GG_COL_BRIGHT_RED, 1);
+		put_str(r, sx, sy - 1, "/ \\", GG_COL_BRIGHT_RED, 1);
+		return;
+	}
+
+	/* Class head */
 	if (p->spec->id == GG_CLASS_KNIGHT)
 		put_str(r, sx, sy - 3, "[O]", col, bold);
 	else if (p->spec->id == GG_CLASS_ROGUE)
@@ -333,51 +468,299 @@ static void draw_player_sprite(struct gg_renderer *r, const struct gg_player *p,
 	else
 		put_str(r, sx, sy - 3, "/^\\", col, bold);
 
-	/* Torso + weapon pose */
+	/* Torso & weapon pose */
 	if (p->state == GG_PSTATE_LIGHT_ATK ||
 	    p->state == GG_PSTATE_HEAVY_ATK) {
 		int heavy = (p->state == GG_PSTATE_HEAVY_ATK);
-		if (p->facing > 0) {
-			put_str(r, sx, sy - 2, "/|=", col, bold);
-			if (p->spec->is_block_heavy && heavy)
-				put_ch(r, sx + 3, sy - 2, '#', GG_COL_CYAN, 1);
+		const struct gg_class_spec *s = p->spec;
+		int total = heavy ? (s->heavy_windup + s->heavy_active +
+				     s->heavy_recovery) :
+				    (s->light_windup + s->light_active +
+				     s->light_recovery);
+		int windup = heavy ? s->heavy_windup : s->light_windup;
+		int elapsed = total - p->state_timer;
+
+		if (elapsed < windup) {
+			if (s->is_block_heavy && heavy) {
+				put_str(r, sx, sy - 2,
+					p->facing > 0 ? "\\|#" : "#|/",
+					GG_COL_CYAN, 1);
+			} else if (s->is_ranged_heavy && heavy) {
+				put_str(r, sx, sy - 2, "/|\\", col, bold);
+				put_ch(r, p->facing > 0 ? sx + 3 : sx - 1,
+				       sy - 2, '*', GG_COL_BRIGHT_YELLOW, 1);
+			} else {
+				put_str(r, sx, sy - 2,
+					p->facing > 0 ? "\\| " : " |/",
+					col, bold);
+			}
 		} else {
-			put_str(r, sx, sy - 2, "=|\\", col, bold);
-			if (p->spec->is_block_heavy && heavy)
-				put_ch(r, sx - 1, sy - 2, '#', GG_COL_CYAN, 1);
+			put_str(r, sx, sy - 2,
+				p->facing > 0 ? "/|=" : "=|\\", col, bold);
 		}
 	} else {
-		put_str(r, sx, sy - 2, p->facing > 0 ? "/|\\" : "/|\\",
-			col, bold);
+		if (p->facing > 0)
+			put_str(r, sx, sy - 2, idle_bob ? "/|/" : "/|\\",
+				col, bold);
+		else
+			put_str(r, sx, sy - 2, idle_bob ? "\\|\\" : "/|\\",
+				col, bold);
 	}
 
-	/* Legs */
+	/* Multi-frame legs (4-frame run cycle & jump rise/fall) */
 	if (!p->on_ground) {
-		put_str(r, sx, sy - 1, "/ >", col, bold);
-	} else if (p->state == GG_PSTATE_RUN && ((tick / 3) % 2 == 0)) {
-		put_str(r, sx, sy - 1, "| \\", col, bold);
+		if (p->vy < -0.35f)
+			put_str(r, sx, sy - 1, "/ >", col, bold);
+		else if (p->vy > 0.35f)
+			put_str(r, sx, sy - 1, "\\ /", col, bold);
+		else
+			put_str(r, sx, sy - 1, "< >", col, bold);
+	} else if (p->state == GG_PSTATE_RUN) {
+		static const char *run_legs[4] = {
+			"| \\", "/ \\", "/ |", "_ \\"
+		};
+		put_str(r, sx, sy - 1, run_legs[(tick / 2) % 4], col, bold);
 	} else {
 		put_str(r, sx, sy - 1, "/ \\", col, bold);
 	}
 
-	/* Active melee slash arc */
+	/* Multi-row sweeping melee slash arc */
 	{
 		struct gg_aabb hbox;
 		int dmg = 0;
-		if (gg_player_attack_hitbox(p, &hbox, &dmg)) {
+		int poise_dmg = 0;
+		if (gg_player_attack_hitbox(p, &hbox, &dmg, &poise_dmg)) {
 			int ax = (int)(hbox.x + 0.5f) - cam_x;
 			int aw = (int)(hbox.w + 0.5f);
 			int i;
-			enum gg_color scol = (p->state == GG_PSTATE_HEAVY_ATK) ?
+			int heavy = (p->state == GG_PSTATE_HEAVY_ATK);
+			enum gg_color scol = (heavy || p->empower_timer > 0) ?
 					     GG_COL_BRIGHT_YELLOW :
 					     GG_COL_WHITE;
-			char sch = (p->state == GG_PSTATE_HEAVY_ATK) ? '=' : '-';
+			char sch = heavy ? '=' : '-';
+
 			for (i = 0; i < aw; i++) {
 				put_ch(r, ax + i, sy - 2, sch, scol, 1);
+				if (heavy && i > 0) {
+					put_ch(r, ax + i, sy - 3,
+					       p->facing > 0 ? '\\' : '/',
+					       GG_COL_ORANGE, 1);
+					put_ch(r, ax + i, sy - 1,
+					       p->facing > 0 ? '/' : '\\',
+					       GG_COL_ORANGE, 1);
+				}
 			}
 			put_ch(r, p->facing > 0 ? (ax + aw - 1) : ax, sy - 2,
 			       p->facing > 0 ? '>' : '<', scol, 1);
 		}
+	}
+}
+
+static void draw_boss_telegraph(struct gg_renderer *r, const struct gg_boss *b,
+				int sx, int sy, int cam_x, int floor_row,
+				int tick)
+{
+	const struct gg_boss_move *m = &b->moves[b->active_move_idx];
+	enum gg_color tc = m->telegraph_color;
+	int bw = (int)b->width;
+	int bh = (int)b->height;
+	int dx0 = (int)(b->danger_x + 0.5f) - cam_x;
+	int dw = (int)(b->danger_w + 0.5f);
+	int blink = ((tick / 2) % 2 == 0);
+	char tag[64];
+	int i;
+	int k;
+
+	/* Distinct color-coded asterisk aura signature per attack kind */
+	switch (m->kind) {
+	case GG_BMOVE_MELEE_SLAM:
+		/* Overhead red asterisk crush cluster */
+		put_str(r, sx + bw / 2 - 2, sy - bh - 1,
+			blink ? "* ! *" : "! * !", tc, 1);
+		for (i = 0; i < dw; i++)
+			put_ch(r, dx0 + i, floor_row, blink ? '^' : '*', tc, 1);
+		snprintf(tag, sizeof(tag), "* %s: %s *", m->telegraph_tag,
+			 m->name);
+		break;
+
+	case GG_BMOVE_MELEE_SWEEP:
+		/* Horizontal yellow asterisk sweep line */
+		put_str(r, sx - 2, sy - 3, "* *", tc, 1);
+		put_str(r, sx + bw, sy - 3, "* *", tc, 1);
+		for (i = 0; i < dw; i++) {
+			put_ch(r, dx0 + i, floor_row, blink ? '-' : '*', tc, 1);
+			if (i % 3 == 0)
+				put_ch(r, dx0 + i, sy - 2, '*', tc, 1);
+		}
+		snprintf(tag, sizeof(tag), "* %s: %s *", m->telegraph_tag,
+			 m->name);
+		break;
+
+	case GG_BMOVE_LUNGE:
+		/* Cyan directional rush lane asterisks */
+		for (i = 0; i < dw; i++) {
+			char arrow = b->facing > 0 ? '>' : '<';
+			put_ch(r, dx0 + i, floor_row,
+			       (i % 2 == 0) ? arrow : '*', tc, 1);
+		}
+		put_str(r, b->facing > 0 ? sx + bw : sx - 4, sy - 3,
+			b->facing > 0 ? "*>>*" : "*<<*", tc, 1);
+		snprintf(tag, sizeof(tag), "* %s: %s *", m->telegraph_tag,
+			 m->name);
+		break;
+
+	case GG_BMOVE_LEAP_SLAM:
+		/* Red/yellow target reticle on floor */
+		for (i = 0; i < dw; i++) {
+			put_ch(r, dx0 + i, floor_row,
+			       (i == 0 || i == dw - 1) ? '*' :
+			       (blink ? 'v' : '^'),
+			       (i % 2 == 0) ? tc : GG_COL_BRIGHT_YELLOW, 1);
+		}
+		put_str(r, dx0 + dw / 2 - 2, floor_row - 1, "* V *",
+			GG_COL_BRIGHT_YELLOW, 1);
+		snprintf(tag, sizeof(tag), "* %s: %s *", m->telegraph_tag,
+			 m->name);
+		break;
+
+	case GG_BMOVE_FLAME_WAVE:
+		/* Orange low floor-wave asterisks (Jump over!) */
+		for (i = 0; i < dw; i++) {
+			put_ch(r, dx0 + i, floor_row,
+			       ((i + tick) % 3 == 0) ? '*' : '~', tc, 1);
+		}
+		put_str(r, sx + bw / 2 - 2, sy - 2, "* ~ *", tc, 1);
+		snprintf(tag, sizeof(tag), "* %s (JUMP!): %s *",
+			 m->telegraph_tag, m->name);
+		break;
+
+	case GG_BMOVE_EMBER_VOLLEY:
+		/* Magenta orbiting caster asterisks */
+		put_ch(r, sx - 2, sy - bh + 1, '*', tc, 1);
+		put_ch(r, sx + bw + 1, sy - bh + 1, '*', tc, 1);
+		put_ch(r, sx - 1, sy - 3, blink ? '*' : 'o',
+		       GG_COL_BRIGHT_RED, 1);
+		put_ch(r, sx + bw, sy - 3, blink ? '*' : 'o',
+		       GG_COL_BRIGHT_RED, 1);
+		snprintf(tag, sizeof(tag), "* %s: %s *", m->telegraph_tag,
+			 m->name);
+		break;
+
+	case GG_BMOVE_NOVA:
+		/* Yellow radial asterisk blast ring */
+		put_ch(r, sx - 2, sy - bh / 2, '*', tc, 1);
+		put_ch(r, sx + bw + 1, sy - bh / 2, '*', tc, 1);
+		put_ch(r, sx + bw / 2, sy - bh - 1, '*', tc, 1);
+		put_ch(r, sx - 1, sy - bh, '*', GG_COL_ORANGE, 1);
+		put_ch(r, sx + bw, sy - bh, '*', GG_COL_ORANGE, 1);
+		for (i = 0; i < dw; i++) {
+			put_ch(r, dx0 + i, floor_row,
+			       (i % 2 == 0) ? '*' : '^', tc, 1);
+		}
+		snprintf(tag, sizeof(tag), "* %s (DASH OUT!): %s *",
+			 m->telegraph_tag, m->name);
+		break;
+
+	case GG_BMOVE_METEOR_RAIN:
+		/* Magenta/Cyan ceiling skyfall columns showing safe pockets */
+		for (k = 0; k < b->meteor_count && k < GG_MAX_METEORS; k++) {
+			int mx = (int)(b->meteor_xs[k] + 0.5f) - cam_x;
+			int y;
+			put_str(r, mx, 3, blink ? "***" : "*!*", tc, 1);
+			for (y = 4; y < floor_row; y++) {
+				if ((y + tick) % 2 == 0)
+					put_ch(r, mx + 1, y, ':',
+					       GG_COL_CYAN, 0);
+			}
+			put_str(r, mx, floor_row, "***", tc, 1);
+		}
+		snprintf(tag, sizeof(tag), "* %s (FIND GAP!): %s *",
+			 m->telegraph_tag, m->name);
+		break;
+
+	case GG_BMOVE_SCREEN_BEAM: {
+		/* Cyan/White full-screen horizontal laser sightline */
+		int by = floor_row - (int)(GG_GROUND_Y - b->danger_y + 0.5f) - 1;
+		if (by < 3)
+			by = 3;
+		for (i = 0; i < dw; i++) {
+			char ch = ((i + tick) % 3 == 0) ? '*' : '-';
+			put_ch(r, dx0 + i, by, ch,
+			       (i % 2 == 0) ? tc : GG_COL_WHITE, 1);
+		}
+		put_str(r, b->facing > 0 ? sx + bw : sx - 4, by, "****",
+			GG_COL_WHITE, 1);
+		snprintf(tag, sizeof(tag), "* %s (%s): %s *",
+			 m->telegraph_tag,
+			 b->beam_high ? "ROLL UNDER!" : "JUMP OVER!",
+			 m->name);
+		break;
+	}
+
+	case GG_BMOVE_EARTHSHATTER:
+		/* Red/Orange seismic arena-wide floor tremors */
+		for (i = 0; i < dw; i++) {
+			put_ch(r, dx0 + i, floor_row,
+			       ((i + tick) % 2 == 0) ? '*' : '^',
+			       (i % 2 == 0) ? tc : GG_COL_BRIGHT_RED, 1);
+			if (i % 4 == 0) {
+				put_ch(r, dx0 + i, floor_row - 1, '*',
+				       GG_COL_BRIGHT_YELLOW, 1);
+			}
+		}
+		snprintf(tag, sizeof(tag), "* %s (JUMP WAVE!): %s *",
+			 m->telegraph_tag, m->name);
+		break;
+	}
+
+	/* Render color-coded telegraph label cleanly above boss */
+	{
+		int tlen = (int)strlen(tag);
+		int tx = sx + (bw - tlen) / 2;
+		int ty = sy - bh - 2;
+		if (tx < 2)
+			tx = 2;
+		if (tx + tlen > r->cols - 2)
+			tx = r->cols - tlen - 2;
+		if (ty < 2)
+			ty = 2;
+		put_str(r, tx, ty, tag, tc, 1);
+	}
+}
+
+static void draw_boss_quote(struct gg_renderer *r, const struct gg_boss *b,
+			    int sx, int sy, int floor_row)
+{
+	char qbuf[112];
+	int qlen;
+	int qx;
+	int qy;
+	enum gg_color qcol;
+
+	if (b->quote_timer <= 0 || b->quote[0] == '\0' || b->hp <= 0)
+		return;
+
+	snprintf(qbuf, sizeof(qbuf), "\"%s\"", b->quote);
+	qlen = (int)strlen(qbuf);
+	qcol = (b->phase >= 2) ? GG_COL_BRIGHT_RED : GG_COL_BRIGHT_YELLOW;
+
+	/* Place speech bubble directly above boss head (or right-aligned) */
+	qx = sx + ((int)b->width - qlen) / 2;
+	if (qx < 2)
+		qx = 2;
+	if (qx + qlen > r->cols - 2)
+		qx = r->cols - qlen - 2;
+
+	qy = sy - (int)b->height - 2;
+	if (qy < 2)
+		qy = 2;
+	if (qy > floor_row - 6)
+		qy = floor_row - 6;
+
+	put_str(r, qx, qy, qbuf, qcol, 1);
+	if (sx + (int)b->width / 2 >= 2 &&
+	    sx + (int)b->width / 2 < r->cols - 2) {
+		put_ch(r, sx + (int)b->width / 2, qy + 1, 'v', qcol, 1);
 	}
 }
 
@@ -391,83 +774,161 @@ static void draw_boss_sprite(struct gg_renderer *r, const struct gg_boss *b,
 	int tele = (b->state == GG_BSTATE_TELEGRAPH);
 	int act = (b->state == GG_BSTATE_ACTIVE);
 	int shift = (b->state == GG_BSTATE_PHASE_SHIFT);
+	int stag = (b->state == GG_BSTATE_STAGGERED);
+	int stride = (b->state == GG_BSTATE_CHASE && ((tick / 4) % 2 == 1));
+	int hover = (b->primary_id == GG_BTPL_PONTIFF && ((tick / 6) % 2 == 1));
 
 	if (b->hit_flash_timer > 0)
 		col = GG_COL_WHITE;
+	else if (stag)
+		col = (tick % 3 == 0) ? GG_COL_BRIGHT_YELLOW : GG_COL_GRAY;
 	else if (tele && (tick % 3 != 0))
-		col = GG_COL_BRIGHT_YELLOW;
+		col = b->moves[b->active_move_idx].telegraph_color;
 	else if (act || shift)
 		col = b->accent_color;
 
+	/* Multi-frame death collapse */
 	if (b->state == GG_BSTATE_DEAD) {
-		put_str(r, sx, sy - 1, "_.._x_.._", GG_COL_GRAY, 0);
+		if (b->death_timer < 8) {
+			put_str(r, sx, sy - 3, "  \\_x_x_/  ", GG_COL_RED, 1);
+			put_str(r, sx, sy - 2, " _/#####\\_ ", GG_COL_GRAY, 1);
+			put_str(r, sx, sy - 1, "/_#######_\\", GG_COL_GRAY, 0);
+		} else {
+			put_str(r, sx, sy - 1, "_..__x__.._", GG_COL_GRAY, 0);
+		}
 		return;
 	}
 
-	/* Danger zone strip during telegraph */
+	/* Color-coded telegraph or status alerts */
 	if (tele) {
-		int dx0 = (int)(b->danger_x + 0.5f) - cam_x;
-		int dw = (int)(b->danger_w + 0.5f);
-		int i;
-		const struct gg_boss_move *m = &b->moves[b->active_move_idx];
+		draw_boss_telegraph(r, b, sx, sy, cam_x, floor_row, tick);
+	} else if (shift) {
+		put_str(r, sx, sy - (int)b->height - 1, "*** ROAR ***",
+			GG_COL_BRIGHT_RED, 1);
+	} else if (stag) {
+		put_str(r, sx, sy - (int)b->height - 1, "* STAGGERED *",
+			GG_COL_BRIGHT_YELLOW, 1);
+	}
 
-		for (i = 0; i < dw; i++) {
-			put_ch(r, dx0 + i, floor_row,
-			       ((tick / 2) % 2 == 0) ? '^' : '!',
+	/* Phase 2 crackling menace aura */
+	if (b->phase >= 2) {
+		if (tick % 3 == 0) {
+			put_ch(r, sx - 1, sy - 6, '*', b->accent_color, 1);
+			put_ch(r, sx + (int)b->width, sy - 4, '*',
+			       b->accent_color, 1);
+		} else if (tick % 3 == 1) {
+			put_ch(r, sx - 1, sy - 2, '^', b->accent_color, 0);
+			put_ch(r, sx + (int)b->width, sy - 7, '^',
 			       GG_COL_BRIGHT_RED, 1);
 		}
-		put_str(r, sx, sy - (int)b->height - 2, "! ",
-			GG_COL_BRIGHT_RED, 1);
-		put_str(r, sx + 2, sy - (int)b->height - 2, m->name,
-			GG_COL_BRIGHT_YELLOW, 1);
-	} else if (shift) {
-		put_str(r, sx, sy - (int)b->height - 2, "*** ROAR ***",
-			GG_COL_BRIGHT_RED, 1);
 	}
 
-	/* Phase 2 aura sparks */
-	if (b->phase >= 2 && (tick % 4 == 0)) {
-		put_ch(r, sx - 1, sy - 3, '*', b->accent_color, 1);
-		put_ch(r, sx + (int)b->width, sy - 2, '*', b->accent_color, 1);
-	}
-
-	/* Distinct ASCII silhouettes per predefined template */
+	/* Towering 7-8 row ASCII silhouettes per predefined template */
 	switch (b->primary_id) {
 	case GG_BTPL_WARDEN:
-		put_str(r, sx, sy - 5, " \\___/ ", b->accent_color, 1);
-		put_str(r, sx, sy - 4, " [O_O] ", col, bold);
-		put_str(r, sx, sy - 3, tele ? "/|###|\\" : " |###| ",
+		/* 11x8 colossal armored juggernaut */
+		put_str(r, sx, sy - 8,
+			tele ? "  |=====|  " : "  \\_____/  ",
+			b->accent_color, 1);
+		put_str(r, sx, sy - 7,
+			stag ? "  /[x_x]\\  " : "  /[O_O]\\  ",
 			col, bold);
-		put_str(r, sx, sy - 2, act ? "==###==" : "/|###|\\",
+		put_str(r, sx, sy - 6,
+			tele ? " /|#####|\\ " : " _#######_ ",
 			col, bold);
-		put_str(r, sx, sy - 1, " /| |\\ ", col, bold);
+		put_str(r, sx, sy - 5, "/ |#####| \\", col, bold);
+		put_str(r, sx, sy - 4,
+			act ? "==|#####|==" : "| |#####| |",
+			col, bold);
+		put_str(r, sx, sy - 3, "  |##+##|  ", col, bold);
+		put_str(r, sx, sy - 2,
+			stride ? "  /|| ||\\  " : "   || ||   ",
+			col, bold);
+		put_str(r, sx, sy - 1,
+			stride ? " /_|| ||_\\ " : "  /|| ||\\  ",
+			col, bold);
 		break;
 
 	case GG_BTPL_BLADEMASTER:
-		put_str(r, sx, sy - 4, " _^_ ", b->accent_color, 1);
-		put_str(r, sx, sy - 3, " (o) ", col, bold);
-		put_str(r, sx, sy - 2, tele ? "\\/|\\/" : " /|\\ ", col, bold);
-		put_str(r, sx, sy - 1, " / \\ ", col, bold);
-		break;
-
-	case GG_BTPL_PONTIFF:
-		put_str(r, sx, sy - 5, " *^*  ", b->accent_color, 1);
-		put_str(r, sx, sy - 4, " /O\\  ", col, bold);
-		put_str(r, sx, sy - 3, tele ? "*|#|* " : " |#|  ", col, bold);
-		put_str(r, sx, sy - 2, "/|#|\\ ", col, bold);
-		put_str(r, sx, sy - 1, " /_\\  ", col, bold);
-		break;
-
-	case GG_BTPL_GARGOYLE:
-	default:
-		put_str(r, sx, sy - 5, "/\\    /\\", b->accent_color, 1);
-		put_str(r, sx, sy - 4, "\\\\(vv)//", col, bold);
-		put_str(r, sx, sy - 3, " \\|##|/ ", col, bold);
-		put_str(r, sx, sy - 2, tele ? " /|##|\\ " : "  |##|  ",
+		/* 9x7 tall spectral executioner / ronin */
+		put_str(r, sx, sy - 7, "  __/\\__ ", b->accent_color, 1);
+		put_str(r, sx, sy - 6,
+			stag ? " / (xx) \\" : " / (oo) \\",
 			col, bold);
-		put_str(r, sx, sy - 1, "  /  \\  ", col, bold);
+		put_str(r, sx, sy - 5, "   /||\\  ", col, bold);
+		put_str(r, sx, sy - 4,
+			tele ? "\\_/|##|\\/" : (act ? "==|##|==" : "  /|##|\\ "),
+			col, bold);
+		put_str(r, sx, sy - 3, "  \\|##|/ ", col, bold);
+		put_str(r, sx, sy - 2,
+			stride ? "   |  \\  " : "   /  \\  ",
+			col, bold);
+		put_str(r, sx, sy - 1,
+			stride ? "  _|   \\ " : "  /    \\ ",
+			col, bold);
+		if (!act && !stag) {
+			put_str(r, b->facing > 0 ? sx + 9 : sx - 5, sy - 4,
+				b->facing > 0 ? "====>" : "<====",
+				GG_COL_WHITE, tele);
+		}
+		break;
+
+	case GG_BTPL_PONTIFF: {
+		/* 10x8 levitating dark cathedral archon */
+		int hy = hover ? -1 : 0;
+		put_str(r, sx, sy - 8 + hy, "   _*^*_  ", b->accent_color, 1);
+		put_str(r, sx, sy - 7 + hy,
+			stag ? "  / |x| \\ " : "  / |O| \\ ",
+			col, bold);
+		put_str(r, sx, sy - 6 + hy,
+			tele ? " * /|#|\\ *" : "   /|#|\\  ",
+			col, bold);
+		put_str(r, sx, sy - 5 + hy, "  /|###|\\ ", col, bold);
+		put_str(r, sx, sy - 4 + hy,
+			act ? "~~ |###| ~~" : " / |###| \\",
+			col, bold);
+		put_str(r, sx, sy - 3 + hy, "   |###|  ", col, bold);
+		put_str(r, sx, sy - 2 + hy, "  /~~~~~\\ ", col, bold);
+		put_str(r, sx, sy - 1,
+			hover ? "  ~  *  ~ " : "  *  ~  * ",
+			b->accent_color, 0);
 		break;
 	}
+
+	case GG_BTPL_GARGOYLE:
+	default: {
+		/* 12x8 huge winged iron colossus */
+		int flap = (tick / 4) % 3;
+		const char *wings_top = tele ? "\\\\   /\\   //" :
+					(flap == 0) ? "/\\        /\\" :
+					(flap == 1) ? "--        --" :
+						      "\\/        \\/";
+		const char *wings_mid = (flap == 1) ?
+					"=== \\vv/ ===" :
+					"\\\\  \\vv/  //";
+		put_str(r, sx, sy - 8, wings_top, b->accent_color, 1);
+		put_str(r, sx, sy - 7, wings_mid, col, bold);
+		put_str(r, sx, sy - 6,
+			stag ? " \\\\ (xx) // " : " \\\\ (OO) // ",
+			col, bold);
+		put_str(r, sx, sy - 5, "  \\|####|/  ", col, bold);
+		put_str(r, sx, sy - 4,
+			tele ? " //|####|\\\\ " : "  /|####|\\  ",
+			col, bold);
+		put_str(r, sx, sy - 3, "   |####|   ", col, bold);
+		put_str(r, sx, sy - 2,
+			stride ? "   /|  |\\   " : "   ||  ||   ",
+			col, bold);
+		put_str(r, sx, sy - 1,
+			stride ? "  /_|  |_\\  " : "  / |  | \\  ",
+			col, bold);
+		break;
+	}
+	}
+
+	/* Battle-start / Phase II taunt speech bubble */
+	if (!tele)
+		draw_boss_quote(r, b, sx, sy, floor_row);
 
 	/* Active melee swing visual */
 	if (act) {
@@ -477,7 +938,13 @@ static void draw_boss_sprite(struct gg_renderer *r, const struct gg_boss *b,
 			int ax = (int)(hbox.x + 0.5f) - cam_x;
 			int aw = (int)(hbox.w + 0.5f);
 			int i;
+			enum gg_color mc =
+				b->moves[b->active_move_idx].telegraph_color;
 			for (i = 0; i < aw; i++) {
+				put_ch(r, ax + i, sy - 4,
+				       (i % 2 == 0) ? '\\' : '/',
+				       GG_COL_BRIGHT_YELLOW, 1);
+				put_ch(r, ax + i, sy - 3, '#', mc, 1);
 				put_ch(r, ax + i, sy - 2, '#',
 				       GG_COL_BRIGHT_RED, 1);
 				put_ch(r, ax + i, sy - 1, '~',
@@ -487,26 +954,88 @@ static void draw_boss_sprite(struct gg_renderer *r, const struct gg_boss *b,
 	}
 }
 
+static void draw_dread_vignette(struct gg_renderer *r, const struct gg_world *w,
+				int floor_row)
+{
+	int y;
+	char edge_ch;
+	enum gg_color col;
+
+	if (w->dread_pulse < 5)
+		return;
+
+	edge_ch = (w->dread_pulse >= 8) ? '!' : ':';
+	col = (w->dread_pulse >= 8 || (w->tick % 4 < 2)) ?
+	      GG_COL_BRIGHT_RED : GG_COL_RED;
+
+	for (y = 3; y <= floor_row; y++) {
+		if ((y + w->tick) % 2 == 0) {
+			put_ch(r, 0, y, edge_ch, col, 1);
+			put_ch(r, r->cols - 1, y, edge_ch, col, 1);
+		}
+	}
+}
+
+static void draw_popups(struct gg_renderer *r, const struct gg_world *w,
+			int cam_x, int floor_row)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_POPUPS; i++) {
+		const struct gg_popup *pp = &w->popups[i];
+		int sx;
+		int sy;
+
+		if (!pp->active)
+			continue;
+		sx = (int)(pp->x + 0.5f) - cam_x;
+		sy = floor_row - (int)(GG_GROUND_Y - pp->y + 0.5f);
+		if (sy < 2)
+			sy = 2;
+		put_str(r, sx, sy, pp->text, pp->color, pp->ttl > 6);
+	}
+}
+
 void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 {
 	int floor_row = r->rows - 6;
 	int cam_x = (int)(w->camera_x + 0.5f);
 	int shake_x = 0;
+	int shake_y = 0;
 	int i;
-	char buf[128];
+	char buf[256];
 
 	if (floor_row < 12)
 		floor_row = 12;
 
-	if (w->shake_timer > 0)
-		shake_x = (w->tick % 2 == 0) ? 1 : -1;
+	/* Graduated 2D screen rumble */
+	if (w->shake_timer > 0) {
+		int amp = w->shake_intensity;
+		if (amp <= 1) {
+			shake_x = ((w->tick % 2) == 0) ? 1 : -1;
+		} else if (amp == 2) {
+			shake_x = ((w->tick % 2) == 0) ? 1 : -1;
+			shake_y = ((w->tick % 3) == 0) ? -1 : 0;
+		} else {
+			shake_x = ((w->tick % 2) == 0) ? 2 : -2;
+			shake_y = ((w->tick % 2) == 0) ? -1 : 1;
+		}
+	}
+
+	floor_row += shake_y;
+	if (floor_row < 11)
+		floor_row = 11;
+	if (floor_row > r->rows - 5)
+		floor_row = r->rows - 5;
 
 	clear_canvas(r);
 
 	/* 1. Arena scrolling background */
 	draw_arena_bg(r, w, cam_x + shake_x, floor_row);
 
-	/* 2. Particles */
+	/* 2. Screen-spanning hazards, afterimages & particles */
+	draw_hazards(r, w, cam_x + shake_x, floor_row);
+	draw_afterimages(r, w, cam_x + shake_x, floor_row);
 	for (i = 0; i < GG_MAX_PARTICLES; i++) {
 		const struct gg_particle *pt = &w->particles[i];
 		int sx;
@@ -538,21 +1067,25 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 	if (w->boss.hp > 0) {
 		int bsx = (int)(w->boss.x + 0.5f) - cam_x;
 		if (bsx >= r->cols - 2) {
-			put_str(r, r->cols - 10, floor_row - 3, "BOSS >>>",
+			put_str(r, r->cols - 10, floor_row - 4, "BOSS >>>",
 				GG_COL_BRIGHT_RED, 1);
 		} else if (bsx + (int)w->boss.width <= 1) {
-			put_str(r, 2, floor_row - 3, "<<< BOSS",
+			put_str(r, 2, floor_row - 4, "<<< BOSS",
 				GG_COL_BRIGHT_RED, 1);
 		}
 	}
 
-	/* 5. Center status announcement */
-	if (w->status_banner_timer > 0) {
-		put_centered(r, 5, w->status_banner,
+	/* 5. Floating combat popups & dread vignette */
+	draw_popups(r, w, cam_x + shake_x, floor_row);
+	draw_dread_vignette(r, w, floor_row);
+
+	/* 6. Center status announcement */
+	if (w->status_banner_timer > 0 && w->boss.quote_timer <= 0) {
+		put_centered(r, 4, w->status_banner,
 			     GG_COL_BRIGHT_YELLOW, 1);
 	}
 
-	/* 6. Top Player HUD */
+	/* 7. Top Player HUD */
 	snprintf(buf, sizeof(buf), "[%s]", w->player.spec->name);
 	put_str(r, 1, 0, buf, w->player.spec->color, 1);
 
@@ -568,6 +1101,10 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 		 w->player.stamina / w->player.max_stamina,
 		 GG_COL_GREEN, GG_COL_GRAY);
 
+	if (w->player.empower_timer > 0) {
+		put_str(r, 63, 0, "*COUNTER*", GG_COL_BRIGHT_YELLOW, 1);
+	}
+
 	put_str(r, 1, 1, "FLASKS:", GG_COL_YELLOW, 1);
 	for (i = 0; i < w->player.max_flasks; i++) {
 		put_str(r, 9 + i * 4, 1,
@@ -581,14 +1118,15 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 		 w->boss.lineage, w->seed);
 	put_str(r, r->cols - (int)strlen(buf) - 1, 1, buf, GG_COL_GRAY, 0);
 
-	/* 7. Bottom Souls-style Boss HP Bar */
+	/* 8. Bottom Souls-style Boss HP & Poise Bar */
 	{
 		int bar_y = r->rows - 3;
-		int bar_w = r->cols - 10;
-		if (bar_w > 70)
-			bar_w = 70;
-		if (bar_w < 20)
-			bar_w = 20;
+		int poise_w = 12;
+		int bar_w = r->cols - (poise_w + 16);
+		if (bar_w > 50)
+			bar_w = 50;
+		if (bar_w < 18)
+			bar_w = 18;
 
 		if (w->boss.phase >= 2) {
 			snprintf(buf, sizeof(buf), "%s  * ENRAGED *",
@@ -600,14 +1138,26 @@ void gg_render_world(struct gg_renderer *r, const struct gg_world *w)
 				     GG_COL_WHITE, 1);
 		}
 
-		draw_bar(r, (r->cols - (bar_w + 2)) / 2, bar_y, bar_w,
-			 (float)w->boss.hp / (float)w->boss.max_hp,
-			 GG_COL_RED, GG_COL_GRAY);
+		{
+			int total_w = (bar_w + 2) + 8 + (poise_w + 2);
+			int bx = (r->cols - total_w) / 2;
+			if (bx < 1)
+				bx = 1;
+			draw_bar(r, bx, bar_y, bar_w,
+				 (float)w->boss.hp / (float)w->boss.max_hp,
+				 GG_COL_RED, GG_COL_GRAY);
+			put_str(r, bx + bar_w + 4, bar_y, "POISE",
+				GG_COL_YELLOW, 1);
+			draw_bar(r, bx + bar_w + 10, bar_y, poise_w,
+				 (float)w->boss.poise /
+					 (float)w->boss.max_poise,
+				 GG_COL_BRIGHT_YELLOW, GG_COL_GRAY);
+		}
 	}
 
-	/* 8. Controls Footer */
+	/* 9. Controls Footer */
 	put_centered(r, r->rows - 1,
-		     "[A/D] Move [W] Jump [SPACE/L] Roll [J/Z] Light [K/X] Skill [E/H] Flask [Q] Quit",
+		     "[A/D]Move [W]Jump [F]Dash [SPC]Roll [P]Parry [J]Atk [K]Skl [E]Heal [Q]Quit",
 		     GG_COL_GRAY, 0);
 }
 

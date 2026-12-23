@@ -13,11 +13,12 @@ void gg_world_init(struct gg_world *w, enum gg_class_id cls, uint64_t seed)
 	gg_player_init(&w->player, cls);
 	gg_boss_generate(&w->boss, &w->rng);
 
-	w->player.x = 22.0f;
+	/* Frame towering boss and player together in opening viewport */
+	w->player.x = 18.0f;
 	w->player.y = GG_GROUND_Y;
 	w->player.facing = 1;
 
-	w->boss.x = 112.0f;
+	w->boss.x = 64.0f;
 	w->boss.y = GG_GROUND_Y;
 	w->boss.facing = -1;
 
@@ -53,6 +54,29 @@ void gg_world_spawn_projectile(struct gg_world *w, enum gg_proj_owner owner,
 	}
 }
 
+void gg_world_spawn_hazard(struct gg_world *w, float x, float y, float width,
+			   float height, int damage, int ttl, char glyph,
+			   enum gg_color color)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_HAZARDS; i++) {
+		struct gg_hazard *hz = &w->hazards[i];
+		if (!hz->active) {
+			hz->active = 1;
+			hz->x = x;
+			hz->y = y;
+			hz->w = width;
+			hz->h = height;
+			hz->damage = damage;
+			hz->ttl = ttl;
+			hz->glyph = glyph;
+			hz->color = color;
+			return;
+		}
+	}
+}
+
 void gg_world_spawn_particles(struct gg_world *w, float x, float y, int count,
 			      char glyph, enum gg_color color)
 {
@@ -75,10 +99,101 @@ void gg_world_spawn_particles(struct gg_world *w, float x, float y, int count,
 	}
 }
 
-void gg_world_shake(struct gg_world *w, int ticks)
+void gg_world_spawn_directional_sparks(struct gg_world *w, float x, float y,
+				       int dir, int count, char glyph,
+				       enum gg_color color)
 {
+	int i;
+	int spawned = 0;
+	float fdir = (dir >= 0) ? 1.0f : -1.0f;
+
+	for (i = 0; i < GG_MAX_PARTICLES && spawned < count; i++) {
+		struct gg_particle *pt = &w->particles[i];
+		if (!pt->active) {
+			pt->active = 1;
+			pt->x = x;
+			pt->y = y + (gg_rng_float(&w->rng) - 0.5f) * 1.2f;
+			pt->vx = fdir * (0.6f + gg_rng_float(&w->rng) * 1.5f);
+			pt->vy = -0.25f - gg_rng_float(&w->rng) * 0.9f;
+			pt->ttl = 7 + (int)gg_rng_range(&w->rng, 0, 9);
+			pt->glyph = glyph;
+			pt->color = color;
+			spawned++;
+		}
+	}
+}
+
+void gg_world_spawn_popup(struct gg_world *w, float x, float y,
+			  const char *text, enum gg_color color)
+{
+	int i;
+	int slot = 0;
+	int lowest_ttl = 9999;
+
+	for (i = 0; i < GG_MAX_POPUPS; i++) {
+		if (!w->popups[i].active) {
+			slot = i;
+			break;
+		}
+		if (w->popups[i].ttl < lowest_ttl) {
+			lowest_ttl = w->popups[i].ttl;
+			slot = i;
+		}
+	}
+
+	w->popups[slot].active = 1;
+	w->popups[slot].x = x;
+	w->popups[slot].y = y;
+	w->popups[slot].vy = -0.22f;
+	w->popups[slot].ttl = 22;
+	w->popups[slot].color = color;
+	snprintf(w->popups[slot].text, sizeof(w->popups[slot].text), "%s",
+		 text);
+}
+
+void gg_world_spawn_afterimage(struct gg_world *w, float x, float y, int facing,
+			       char glyph, enum gg_color color)
+{
+	int i;
+	int slot = 0;
+	int lowest_ttl = 9999;
+
+	for (i = 0; i < GG_MAX_AFTERIMAGES; i++) {
+		if (!w->afterimages[i].active) {
+			slot = i;
+			break;
+		}
+		if (w->afterimages[i].ttl < lowest_ttl) {
+			lowest_ttl = w->afterimages[i].ttl;
+			slot = i;
+		}
+	}
+
+	w->afterimages[slot].active = 1;
+	w->afterimages[slot].x = x;
+	w->afterimages[slot].y = y;
+	w->afterimages[slot].facing = facing;
+	w->afterimages[slot].ttl = 8;
+	w->afterimages[slot].glyph = glyph;
+	w->afterimages[slot].color = color;
+}
+
+void gg_world_shake(struct gg_world *w, int ticks, int intensity)
+{
+	if (intensity < 1)
+		intensity = 1;
+	if (intensity > 3)
+		intensity = 3;
 	if (ticks > w->shake_timer)
 		w->shake_timer = ticks;
+	if (intensity > w->shake_intensity)
+		w->shake_intensity = intensity;
+}
+
+void gg_world_hitstop(struct gg_world *w, int ticks)
+{
+	if (ticks > w->hitstop_timer)
+		w->hitstop_timer = ticks;
 }
 
 void gg_world_announce(struct gg_world *w, const char *msg, int ticks)
@@ -120,25 +235,64 @@ static void update_projectiles(struct gg_world *w)
 
 		if (pr->owner == GG_PROJ_PLAYER) {
 			if (w->boss.hp > 0 && gg_aabb_overlap(&box, &b_box)) {
-				if (gg_boss_take_damage(&w->boss, pr->damage,
-							w)) {
-					w->player.damage_dealt += pr->damage;
-				}
-				gg_world_spawn_particles(w, pr->x, pr->y, 6,
-							 '*', GG_COL_ORANGE);
+				int dir = (pr->vx >= 0.0f) ? 1 : -1;
+				int dealt = gg_boss_take_damage(
+					&w->boss, pr->damage, 22, dir, w);
+				if (dealt > 0)
+					w->player.damage_dealt += dealt;
 				pr->active = 0;
 			}
 		} else {
 			if (w->player.hp > 0 && gg_aabb_overlap(&box, &p_box)) {
 				int dir = (pr->vx >= 0.0f) ? 1 : -1;
-				if (gg_player_take_damage(&w->player,
-							  pr->damage, dir, w)) {
-					gg_world_spawn_particles(
-						w, pr->x, pr->y, 5, '*',
-						GG_COL_BRIGHT_RED);
+				int was_parry = gg_player_is_parrying(
+					&w->player);
+				if (was_parry) {
+					gg_player_take_damage(&w->player,
+							      pr->damage, dir,
+							      w);
+					/* Deflect projectile back at boss */
+					pr->owner = GG_PROJ_PLAYER;
+					pr->vx = -pr->vx * 1.35f;
+					pr->ttl = 50;
+					pr->color = GG_COL_BRIGHT_YELLOW;
+				} else if (gg_player_take_damage(&w->player,
+								 pr->damage,
+								 dir, w)) {
+					pr->active = 0;
 				}
-				pr->active = 0;
 			}
+		}
+	}
+}
+
+static void update_hazards(struct gg_world *w)
+{
+	struct gg_aabb p_box = gg_player_hurtbox(&w->player);
+	int i;
+
+	for (i = 0; i < GG_MAX_HAZARDS; i++) {
+		struct gg_hazard *hz = &w->hazards[i];
+		struct gg_aabb box;
+
+		if (!hz->active)
+			continue;
+
+		hz->ttl--;
+		if (hz->ttl <= 0) {
+			hz->active = 0;
+			continue;
+		}
+
+		box.x = hz->x;
+		box.y = hz->y - hz->h;
+		box.w = hz->w;
+		box.h = hz->h;
+
+		if (w->player.hp > 0 && gg_aabb_overlap(&box, &p_box)) {
+			int dir = (w->player.x >= hz->x + hz->w * 0.5f) ?
+				  1 : -1;
+			gg_player_take_damage(&w->player, hz->damage, dir, w);
 		}
 	}
 }
@@ -165,25 +319,55 @@ static void update_particles(struct gg_world *w)
 	}
 }
 
+static void update_popups_and_afterimages(struct gg_world *w)
+{
+	int i;
+
+	for (i = 0; i < GG_MAX_POPUPS; i++) {
+		struct gg_popup *pp = &w->popups[i];
+		if (!pp->active)
+			continue;
+		pp->y += pp->vy;
+		pp->vy *= 0.92f;
+		pp->ttl--;
+		if (pp->ttl <= 0)
+			pp->active = 0;
+	}
+
+	for (i = 0; i < GG_MAX_AFTERIMAGES; i++) {
+		struct gg_afterimage *ai = &w->afterimages[i];
+		if (!ai->active)
+			continue;
+		ai->ttl--;
+		if (ai->ttl <= 0)
+			ai->active = 0;
+	}
+}
+
 static void resolve_melee_combat(struct gg_world *w)
 {
 	struct gg_aabb atk_box;
 	int dmg = 0;
+	int poise_dmg = 0;
 
 	/* Player melee vs boss */
 	if (!w->player.atk_hit_applied && w->boss.hp > 0 &&
-	    gg_player_attack_hitbox(&w->player, &atk_box, &dmg)) {
+	    gg_player_attack_hitbox(&w->player, &atk_box, &dmg, &poise_dmg)) {
 		struct gg_aabb b_box = gg_boss_hurtbox(&w->boss);
 		if (gg_aabb_overlap(&atk_box, &b_box)) {
-			if (gg_boss_take_damage(&w->boss, dmg, w)) {
-				w->player.damage_dealt += dmg;
+			int empowered = (w->player.empower_timer > 0);
+			int dealt = gg_boss_take_damage(
+				&w->boss, dmg, poise_dmg, w->player.facing, w);
+			if (dealt > 0) {
+				w->player.damage_dealt += dealt;
 				w->player.atk_hit_applied = 1;
-				gg_world_spawn_particles(
-					w,
-					w->boss.x + w->boss.width * 0.5f,
-					w->boss.y - w->boss.height * 0.5f,
-					6, '*', GG_COL_BRIGHT_YELLOW);
-				gg_world_shake(w, 3);
+				if (empowered) {
+					w->player.empower_timer = 0;
+					gg_world_spawn_popup(
+						w, w->player.x,
+						w->player.y - 4.0f, "COUNTER!",
+						GG_COL_BRIGHT_YELLOW);
+				}
 			}
 		}
 	}
@@ -194,11 +378,51 @@ static void resolve_melee_combat(struct gg_world *w)
 		struct gg_aabb p_box = gg_player_hurtbox(&w->player);
 		if (gg_aabb_overlap(&atk_box, &p_box)) {
 			int dir = (w->player.x >= w->boss.x) ? 1 : -1;
-			if (gg_player_take_damage(&w->player, dmg, dir, w)) {
+			int was_parry = gg_player_is_parrying(&w->player);
+
+			if (was_parry) {
+				gg_player_take_damage(&w->player, dmg, dir, w);
+				w->boss.atk_hit_applied = 1;
+				/* Successful melee parry shatters boss poise */
+				gg_boss_take_damage(&w->boss, 10, 48, -dir, w);
+			} else if (gg_player_take_damage(&w->player, dmg,
+							 dir, w)) {
 				w->boss.atk_hit_applied = 1;
 			}
 		}
 	}
+}
+
+static void update_dread_pulse(struct gg_world *w)
+{
+	int target = 0;
+	float dist = fabsf((w->boss.x + w->boss.width * 0.5f) - w->player.x);
+
+	if (w->boss.hp > 0) {
+		if (w->boss.state == GG_BSTATE_PHASE_SHIFT) {
+			target = 10;
+		} else if (w->boss.state == GG_BSTATE_TELEGRAPH) {
+			const struct gg_boss_move *m =
+				&w->boss.moves[w->boss.active_move_idx];
+			if (m->kind == GG_BMOVE_METEOR_RAIN ||
+			    m->kind == GG_BMOVE_SCREEN_BEAM ||
+			    m->kind == GG_BMOVE_EARTHSHATTER)
+				target = 9;
+			else if (dist < 46.0f)
+				target = 7;
+		} else if (w->boss.phase >= 2 && dist < 40.0f) {
+			target = 4;
+		}
+	}
+	if (w->player.hp > 0 && w->player.hp * 100 <= w->player.max_hp * 30) {
+		if (target < 6)
+			target = 6;
+	}
+
+	if (w->dread_pulse < target)
+		w->dread_pulse++;
+	else if (w->dread_pulse > target)
+		w->dread_pulse--;
 }
 
 static void update_camera(struct gg_world *w, int view_cols)
@@ -211,11 +435,11 @@ static void update_camera(struct gg_world *w, int view_cols)
 		view_cols = 20;
 
 	/* Bias camera slightly toward boss when both are close */
-	focus_x = w->player.x * 0.78f + w->boss.x * 0.22f;
-	if (fabsf(w->boss.x - w->player.x) > (float)view_cols * 0.55f)
+	focus_x = w->player.x * 0.72f + (w->boss.x + w->boss.width * 0.5f) * 0.28f;
+	if (fabsf(w->boss.x - w->player.x) > (float)view_cols * 0.58f)
 		focus_x = w->player.x;
 
-	target = focus_x - (float)view_cols * 0.45f;
+	target = focus_x - (float)view_cols * 0.42f;
 	max_cam = (float)GG_WORLD_WIDTH - (float)view_cols;
 	if (max_cam < 0.0f)
 		max_cam = 0.0f;
@@ -238,16 +462,29 @@ void gg_world_step(struct gg_world *w, const struct gg_input_state *in,
 	if (w->player.hp > 0 && w->boss.hp > 0)
 		w->elapsed_ticks++;
 
-	if (w->shake_timer > 0)
+	if (w->shake_timer > 0) {
 		w->shake_timer--;
+		if (w->shake_timer == 0)
+			w->shake_intensity = 0;
+	}
 	if (w->status_banner_timer > 0)
 		w->status_banner_timer--;
+
+	/* Hit-stop freezes simulation briefly for heavy impact feel */
+	if (w->hitstop_timer > 0) {
+		w->hitstop_timer--;
+		update_popups_and_afterimages(w);
+		return;
+	}
 
 	gg_player_update(&w->player, in, w);
 	gg_boss_update(&w->boss, &w->player, w, &w->rng);
 
 	resolve_melee_combat(w);
 	update_projectiles(w);
+	update_hazards(w);
 	update_particles(w);
+	update_popups_and_afterimages(w);
+	update_dread_pulse(w);
 	update_camera(w, view_cols);
 }

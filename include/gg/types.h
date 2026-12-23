@@ -8,8 +8,11 @@
 #define GG_WORLD_WIDTH 160
 #define GG_GROUND_Y 16.0f
 #define GG_MAX_PROJECTILES 32
-#define GG_MAX_PARTICLES 64
-#define GG_MAX_BOSS_MOVES 4
+#define GG_MAX_PARTICLES 80
+#define GG_MAX_POPUPS 16
+#define GG_MAX_AFTERIMAGES 16
+#define GG_MAX_HAZARDS 16
+#define GG_MAX_BOSS_MOVES 7
 
 enum gg_class_id {
 	GG_CLASS_KNIGHT = 0,

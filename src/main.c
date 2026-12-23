@@ -19,6 +19,8 @@ static void print_usage(const char *prog)
 	       "  A/D or Arrows  Move left / right\n"
 	       "  W or Up        Jump\n"
 	       "  Space or L     Dodge roll (with invulnerability frames)\n"
+	       "  F, ; or 2xA/D  Dash burst (ground or mid-air)\n"
+	       "  P or V         Timed parry / deflect\n"
 	       "  J or Z         Light attack\n"
 	       "  K or X         Heavy attack / Class skill\n"
 	       "  E or H         Drink healing flask\n"
